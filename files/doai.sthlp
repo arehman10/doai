@@ -181,12 +181,24 @@ They do not identify the calling file or check it automatically.{p_end}
 {title:Install, update or remove}
 
 {pstd}
-Install once per Stata ado path. Extract the whole DoAI-net ZIP.
-Replace the example path below with the actual folder containing
-{cmd:stata.toc}, {cmd:doai.pkg} and the {cmd:files} subfolder.
-For a hosted package use that folder's direct HTTPS address.{p_end}
+{bf:Install from GitHub.} For a new installation, paste this
+command into Stata's Command window as a single line. See the
+{browse "https://github.com/arehman10/doai":public beta} for the source
+and platform requirements.{p_end}
+
+{p 2 2 0}{cmd:net install doai, from("https://raw.githubusercontent.com/arehman10/doai/main/")}{p_end}
+
+{pstd}
+{bf:Install offline.} If you have the DoAI-net ZIP, extract it first.
+Use the full path to the folder containing {cmd:stata.toc},
+{cmd:doai.pkg} and the {cmd:files} subfolder. For example,{p_end}
 
 {p 8 8 2}{cmd:net install doai, from("C:/Downloads/DoAI-net")}{p_end}
+
+{pstd}
+{bf:Confirm the installation.} Use either installation method once.
+These commands show which copy is active and open the practice file.{p_end}
+
 {p 8 8 2}{cmd:which doai}{p_end}
 {p 8 8 2}{cmd:h doai}{p_end}
 {p 8 8 2}{cmd:doai status}{p_end}
@@ -223,11 +235,15 @@ for this session if Stata has no configured Python.{p_end}
 {p 8 8 2}{cmd:global DOAI_PYTHON "C:/Python312/pythonw.exe"}{p_end}
 
 {pstd}
-For a net-managed update, stop DoAI first and use your original
-folder or URL. Restart Stata when convenient to load updated
-command syntax. Save open drafts before restarting.{p_end}
+{bf:Update.} Save any drafts and stop DoAI. Repeat the original
+{cmd:net install} command with {cmd:replace} at the end, whether
+you installed from GitHub or from a folder. Reload the command
+after the update. This example uses a folder.{p_end}
 
+{p 8 8 2}{cmd:doai stop}{p_end}
 {p 8 8 2}{cmd:net install doai, from("C:/Downloads/DoAI-net") replace}{p_end}
+{p 8 8 2}{cmd:capture program drop doai}{p_end}
+{p 8 8 2}{cmd:doai}{p_end}
 
 {pstd}
 To remove a net-managed copy, close DoAI and type
