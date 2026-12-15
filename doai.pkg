@@ -1,33 +1,20 @@
 v 3
-d DoAI. Check Stata code on Windows, Mac and Linux
+d DoAI. Live checks and an optional coding agent for Stata
 d
-d Inspect a saved do-file or check code as you write. On Windows DoAI
-d works with Stata's native Do-file Editor. On Mac and Linux the command
-d opens a separate editor with inline checks and a detachable panel.
-d Local checks work without an AI account. Optional reviews require your
-d own signed-in Codex or Claude Code command-line client.
+d Check the active Do-file Editor or a saved do-file. See line-specific
+d warnings, explore commands and preview next-line suggestions.
+d Local checks need no AI account. Use an optional signed-in Codex
+d or Claude Code command-line client to review code you choose.
 d
-d Requires Stata 17+ and 64-bit Python 3.10+. Editors require Tk.
-d Both editors tested on English StataNow/MP 19.5 for Windows.
-d Mac and Linux builds are unverified on their native operating systems.
-d After installation, type h doai and try doai demo.
+d Requires Stata 17+ with its Java 11+ runtime. Native integration
+d requires 64-bit Windows, Java 21+ and an English Do-file Editor.
+d A separate editor is available on older runtimes, Mac and Linux.
+d Mac and Linux are previews. For examples type h doai or doai demo.
 d
 d Author: Attique Ur Rehman
-d Distribution-Date: 20261214
+d Distribution-Date: 20261215
 d
 f files/doai.ado
 f files/doai.sthlp
-F files/doai_main.py
-F files/doai_checks.py
-F files/doai_companion.py
-F files/doai_portable.py
-F files/doai_dock.py
-F files/doai_dock_view.py
-F files/doai_editor.py
-F files/doai_library.py
-F files/doai_marks.py
-F files/doai_review.py
-F files/doai_ui.py
-F files/doai_views.py
-F files/doai_community.json
+F files/doai.jar
 F files/doai_practice.do

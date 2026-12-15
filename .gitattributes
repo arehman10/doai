@@ -1,0 +1,4 @@
+* text=auto eol=lf
+*.jar binary
+*.json -text
+files/doai_practice.do -text

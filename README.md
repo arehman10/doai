@@ -1,32 +1,45 @@
 # DoAI for Stata
 
-**Public beta** · Check a do-file as you write, see why a line was flagged, and preview a suggested next line. Local checks work without an AI account.
+**Java edition · 1.0.0 beta 1**
 
-## Install from GitHub
+DoAI checks a Stata do-file while you type. It marks likely problems on their lines, suggests a next command and lets you ask a signed-in coding agent for help. You can check a whole folder locally without opening an editor or running the scripts.
 
-Run these commands in the Stata Command window. Install once and use `doai` from any project on the same Stata ado path.
+The package runs with Stata’s Java runtime, ado and Mata. **No Python installation, API key or AI account is needed for the local features.** DoAI leaves your Stata executable and startup profile alone.
+
+## Install in Stata
+
+For a **new installation**, paste the first command into the Command window as one line.
 
 ```stata
 net install doai, from("https://raw.githubusercontent.com/arehman10/doai/main/")
+which doai
 h doai
 doai demo
 ```
 
-Already have a copy? Run `which doai` first. A manual installation in PERSONAL can take precedence over a net installation. Keep one copy.
+**Upgrading from the earlier Python beta?** The package file list changed. Save any drafts and stop the old panel. For an old copy installed with `net install`, remove it **before** installing the Java edition. Using `replace` alone can leave both registrations in Stata.
 
-## Check your first file
+```stata
+which doai
+ado dir
+ado uninstall doai
+capture program drop doai
+net install doai, from("https://raw.githubusercontent.com/arehman10/doai/main/")
+doai status
+```
 
-The practice file contains two deliberate mistakes. Leave it unrun. In Stata, type `doai check` followed by `return list`. Expect one error and one warning.
+If Stata reports multiple matches, use `ado dir` to identify each DoAI package number. For example, `ado uninstall [3]` applies only if entry 3 is DoAI. Check the list again before removing another entry. Install once after removing the old entries. For an earlier manual copy in PERSONAL, first move your old DoAI files into a backup outside the ado path. Use `which doai` to check the active copy. Keep your review history.
 
-- On line 10, use `count if expensive == 1` to compare two values.
-- On line 8, use `gen byte expensive = price >= 10000 if !missing(price)` to leave the flag missing for an unknown price.
-- On the blank line above `count`, pause to see a prediction. Choose **Insert** to accept it. Undo works in the editor.
+For offline installation, extract the source ZIP and pass the full path of the folder that contains `stata.toc`, `doai.pkg` and `files` to `net install doai, from("...")`.
 
-Run `doai check` again after fixing both lines. The report should be clear. See `h doai##examples` for more examples.
+## Try the practice file
 
-### Why a loop returns r(198)
+1. Run `doai demo`. The practice code contains two deliberate mistakes in a skipped block.
+2. Choose line 10 in **Checks**. Change `count if expensive = 1` to `count if expensive == 1`.
+3. On line 8, decide what missing price means. To leave the flag missing when the price is unknown, use `generate byte expensive = price >= 10000 if !missing(price)`.
+4. Put the cursor on the blank line above `count`. Choose **Insert** to accept the next-line suggestion or keep typing. Use Undo to remove an insertion.
 
-The header `forval x = 1 2 3{` gives a list where Stata expects a range. In the body, `di as tex` is invalid too. The following loop prints 1, 2 and 3.
+For a loop such as `forval x = 1 2 3{`, Stata expects a range with a slash or a step. The checker also recognizes a separate display-style error on the next line. Try this correction.
 
 ```stata
 forvalues x = 1/3 {
@@ -34,51 +47,84 @@ forvalues x = 1/3 {
 }
 ```
 
-For an explicit list, use `foreach x in 1 4 8 {` as the header. See `h doai##loop` and Stata's [forvalues](https://www.stata.com/manuals/pforvalues.pdf) and [display](https://www.stata.com/manuals/pdisplay.pdf) references.
+Use `foreach x in 1 4 8 {` instead when the values form an explicit list. See `h doai##loop` for both examples.
 
-## Choose a workflow
+## Work with existing files
 
-| Command | What it does |
+| Command | What happens |
 | --- | --- |
-| `doai` | Starts local checks. On Windows, follows the active Stata editor tab, including unsaved edits. On Mac and Linux, opens a separate DoAI editor. |
-| `doai float` or `doai dock` | Moves the checks between a separate side panel and the editor. |
-| `doai check using "analysis.do"` | Checks the saved file once and prints local findings in Results. Substitute your filename. |
-| `doai watch using "analysis.do"` | Follows changes when you save. In the portable editor, use **Edit copy** to begin a draft, then **Save copy** with a new filename. |
-| `doai library` or `doai refresh` | Looks up command names or refreshes the catalogue. |
-| `doai status` or `doai stop` | Reports the connection and requirements, or closes the checking panel for this Stata session. |
+| `doai` | Follows the active editor, including unsaved text, on supported Windows systems. |
+| `doai side`, `doai bottom`, `doai float` | Puts the panel to the right, below the code or in a separate window. |
+| `doai dock` | Chooses the dock position for the available space. |
+| `doai next`, `doai previous` | Moves to a flagged line. |
+| `doai check` | Prints local findings in Results. A selection does not restrict the local check. |
+| `doai check using "analysis.do"` | Checks the saved copy. |
+| `doai using "analysis.do"` | Watches a saved file for changes. |
+| `doai, portable` | Opens the separate editor. Use `doai check, portable` to check that draft. |
+| `doai agent` | Opens a conversation with the selected coding client. |
+| `doai review, provider(claude)` | Prepares an outgoing review for inspection. |
+| `doai predict, provider(codex)` | Prepares an AI next-line request. Local suggestions work independently. |
+| `doai library`, `doai refresh` | Searches installed help or refreshes the command index. |
+| `doai menu` | Adds shortcuts to Stata’s User menu for this session. |
+| `doai history`, `doai status` | Opens past requests or reports runtime, index and client information. |
+| `doai stop` | Closes panels. An unsaved portable draft stays open until you save or close it. |
 
-### Requirements and platform status
+To open DoAI when a shared do-file runs, these optional lines let a colleague continue if DoAI is absent.
 
-Use Stata 17 or newer with 64-bit Python 3.10 or newer. The graphical editors require Tk. The portable commands use [Stata's Python integration](https://www.stata.com/manuals/ppystataintegration.pdf). Run `python query` to check the interpreter.
+```stata
+capture which doai
+if !_rc doai
+```
 
-- **Windows, tested.** English StataNow/MP 19.5 was used for native editor and portable tests. The native panel looks for `pythonw.exe` beside Stata's Python or in a local Codex runtime. You can set `global DOAI_PYTHON "C:/Python312/pythonw.exe"` using the actual path. The portable route can select the local interpreter for this session if none is configured.
-- **Mac and Linux, preview.** The same command opens DoAI's own editor. Paste a draft or watch a saved file. DoAI cannot read unsaved tabs in Stata's native editor on these systems. The portable route has been tested on Windows and still needs validation on native Mac and Linux systems. For a headless machine, use `doai check using "analysis.do"`.
-- On Windows, try `doai demo, portable`. Add `, portable` to commands targeting that editor, including `doai check, portable` and `doai stop, portable`.
+## Check a folder
 
-## What stays local
+From a project folder that contains a `dofiles` directory, run
 
-Local checks and next-line suggestions do not send your code anywhere. Checks read the whole active document, up to 4 MiB, without executing it. They recognize common syntax errors, use installed help for option suggestions, and can flag valid code or miss errors. Macro expansion, dataset contents and statistical validity require additional checks.
+```stata
+doai scan using "dofiles", saving("review.csv")
+return list
+```
 
-The public command index updates separately via Zenodo, without sending source text or search terms. The bundled index derives from [Gaurav Sood's CC0 Stata Command Index](https://zenodo.org/records/22809256). A package name in the index does not mean it is installed.
+The scan checks UTF-8 `.do` and `.ado` files in nested folders, with a 4 MiB limit per file. `r(files)` counts checked scripts and `r(skipped)` reports unreadable or unsupported entries. Omit `saving()` for a summary only. The optional UTF-8 CSV uses a new filename and includes the file, line, column, severity, rule, title and detail. It may include private names. Keep reports with the project.
 
-## Optional AI
+Checks cover common syntax and option mistakes, malformed loops, missing-value comparisons, overlapping recodes, merge indicators, variable labels and some calculations that mix units or lose information. They cannot prove that output is correct. Macro expansion, datasets, custom commands and survey definitions can change the meaning of code. DoAI checks files separately and skips embedded languages and inline data blocks. See `h doai##scan`.
 
-`doai review, provider(codex)` and `doai review, provider(claude)` open previews. A signed-in Codex or Claude Code CLI is required. The default model is the CLI default. Online requests can count against usage limits and charges. Review the full prompt and remove confidential information before sending. Automatic AI is off by default and available only in the native Windows panel.
+## Compatibility and privacy
 
-Requests and replies are encrypted locally. `doai history` shows the records and `doai status` shows their directory. Windows uses DPAPI. On Mac and Linux, optional AI requires the Python `cryptography` package. Protect the local Keys and Reviews folders. See `h doai##privacy`.
+- **Stata 17 or later** with Java 11 or later. Run `java query` to check the configured runtime. The package uses [Stata’s Java integration](https://www.stata.com/stata17/java-integration/) and a prebuilt JAR. No compilation is required to use it.
+- **Native Windows panel** tested with English StataNow/MP 19.5, 64-bit Windows and Stata’s Java 21 runtime. The adapter reads the active Do-file Editor through Windows controls. It reserves space next to the code. With different display scaling between applications, an owned panel occupies the reserved area. This is an add-on outside Stata’s own editor implementation. A different Stata build, language, layout or scaling can affect docking. Use `doai float` or `doai, portable` if needed.
+- **Portable editor** tested on Windows. macOS and Linux remain previews pending native testing. The portable editor works on its own draft or a saved file. It cannot follow unsaved edits in Stata’s native editor there. Saved-file checking and folder scanning need no graphical display.
+- **Local checks and predictions** run without sending source to an AI provider. The open panel reindexes installed help and commands about every five minutes. It checks for updated public command metadata when the cache is at least a week old. The index is derived from [Gaurav Sood’s CC0 Stata Command Index](https://zenodo.org/records/22809256). A background refresh contacts Zenodo without your code or search terms. It installs no packages. Custom ado paths and unindexed commands can be missed.
+- **Optional AI** uses the signed-in [Codex](https://developers.openai.com/codex/noninteractive/) or [Claude Code](https://code.claude.com/docs/en/headless) client. DoAI looks for the local command-line programs, including supported desktop installation locations. It does not read open chats. A chat app alone may lack the required client. Use `codex login status` or `claude auth status` to confirm your subscription sign-in. No direct API integration is required. Choose a model or leave it at the client default. The reply shows the model if reported. Plan limits and provider data policies apply.
+- **Review the outgoing prompt.** Selection is the default when text is selected. Otherwise the prompt can include the entire document, including comments and literal values. A full-document follow-up may include the last three exchanges on the same tab, client and model. The limit is 160,000 source characters and 1,200 question characters. Check for private text. The guards for common credentials and inline data are incomplete. DoAI never runs a model answer.
+- **Auto review is off initially.** On a native Windows tab, choose New chat, clear the selection, preview with a blank question and confirm Auto. This explicitly authorizes future whole-tab requests after edits. DoAI waits for 12 idle seconds and sends at most once a minute, up to 10 times. Closing Agent, pausing, switching tabs or a failed request stops Auto.
+- **History.** The command-line clients offer no per-request API storage field here. DoAI records requests and replies locally in encrypted files. On supported Windows systems it uses Windows data protection. The portable fallback needs an owner-only key for AES-GCM. Use `doai history` to read entries and `doai status` to locate them. Protect the logs and key material. The provider may also keep records.
 
-## Update or remove
+## Later updates and removal
 
-Save any portable drafts and stop DoAI before updating a net-managed installation.
+For an existing Java installation with the same package contents, save drafts first and use
 
 ```stata
 doai stop
 net install doai, from("https://raw.githubusercontent.com/arehman10/doai/main/") replace
 capture program drop doai
-doai
+doai status
 ```
 
-To remove a net-managed copy, stop the panel and run `ado uninstall doai`. This keeps your review history. The package does not modify Stata's executable or startup profile.
+Use `ado uninstall doai` to remove a single net-managed installation after stopping the panel. Your local review history stays in place.
+
+## Build and test the source
+
+This section is for maintainers. Run from the repository root with the JDK bundled with Stata. Substitute its full `bin/java` path if required. On a separate JDK pass `--sfi=/path/to/sfi-api.jar`.
+
+```text
+java Build.java test
+java Build.java test bench history verify
+```
+
+The first command builds the JAR after offline tests. The second includes synthetic timing and encrypted history tests and compares the build with the shipped JAR. Byte comparison requires the same JDK, sources and resources. The published build uses Stata’s Windows Zulu JDK 21.0.13 and targets Java 11. History tests need a file system that permits an owner-only key. Neither test contacts an AI provider.
+
+The net package installs four files. The JAR contains the Java bridge, checker, interfaces, agent, public index and practice resource. The Stata command temporarily extracts two launcher classes. The worker uses the same Java runtime, loads the package into memory, releases the installed JAR and communicates over a private pipe. There is no listening port. See `files/doai.sthlp` for all 12 examples.
 
 ## Author
 

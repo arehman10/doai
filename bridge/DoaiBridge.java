@@ -1,0 +1,79 @@
+import com.stata.sfi.Macro;
+import java.io.*;
+import java.nio.file.*;
+import java.util.*;
+
+/**
+ * Thin, session-scoped Stata Java plugin. Load this class from a directory,
+ * so javacall never locks the installed JAR on Windows. Only a private pipe
+ * connects Stata to the child. No shell, TCP port, source on the command line,
+ * native access in Stata, or read of the dataset is needed.
+ */
+public final class DoaiBridge {
+    private static Process worker;
+    private static DataOutputStream stream;
+    private static Path source;
+    private static long modified,bytes;
+    private static final String[] keys={"action","provider","portable","using","report","pwd","ver","base","site","personal","plus","oldplace"};
+    private static void closePipe(){
+        if(stream!=null)try{stream.close();}catch(IOException ignored){}
+        stream=null;worker=null;
+    }
+    private static void start(Path jar)throws IOException{
+        boolean win=System.getProperty("os.name").startsWith("Windows");
+        Path java=Path.of(System.getProperty("java.home"),"bin",win?"javaw.exe":"java");
+        long stamp=Files.getLastModifiedTime(jar).toMillis(),size=Files.size(jar);
+        if(worker!=null&&worker.isAlive()&&jar.equals(source)&&stamp==modified&&size==bytes)return;
+        closePipe();
+        Path launchDir=Path.of(Macro.getLocal("dir")).toAbsolutePath().normalize();
+        if(!Files.isRegularFile(launchDir.resolve("DoaiWorker.class")))throw new IOException();
+        try{
+            List<String> cmd=new ArrayList<>();
+            cmd.add(java.toString());
+            if(win&&Runtime.version().feature()>=21){
+                if(Runtime.version().feature()==21)cmd.add("--enable-preview");
+                cmd.add("--enable-native-access=ALL-UNNAMED");
+                cmd.add("-Dsun.java2d.d3d=false");
+            }
+            Collections.addAll(cmd,"-Xms16m","-Xmx384m","-Dfile.encoding=UTF-8","-cp",launchDir.toString(),"DoaiWorker",Long.toString(ProcessHandle.current().pid()));
+            ProcessBuilder launch=new ProcessBuilder(cmd).directory(launchDir.getParent().toFile())
+                .redirectError(ProcessBuilder.Redirect.DISCARD);
+            worker=launch.start();
+            stream=new DataOutputStream(new BufferedOutputStream(worker.getOutputStream()));
+            stream.writeUTF(jar.toString());stream.flush();
+            // Wait only for class loading. Indexing, GUI and agent work stay on the worker.
+            InputStream started=worker.getInputStream();
+            long limit=System.nanoTime()+8_000_000_000L;
+            while(started.available()==0&&worker.isAlive()&&System.nanoTime()<limit){
+                try{Thread.sleep(5);}catch(InterruptedException e){Thread.currentThread().interrupt();throw new IOException(e);}
+            }
+            if(started.available()==0||started.read()!=1)throw new IOException("The DoAI worker did not start.");
+            source=jar;modified=stamp;bytes=size;
+        }catch(IOException|RuntimeException ex){closePipe();throw ex;}
+    }
+    public static synchronized int send(String[] ignored){
+        try{
+            if(Runtime.version().feature()<11)throw new IOException();
+            Path jar=Path.of(Macro.getLocal("jar")).toAbsolutePath().normalize();
+            ByteArrayOutputStream payload=new ByteArrayOutputStream();
+            try(DataOutputStream data=new DataOutputStream(payload)){
+                data.writeUTF("doai/1");
+                for(String key:keys)data.writeUTF(Objects.toString(Macro.getLocal(key),""));
+                if("scan".equals(Macro.getLocal("action"))){
+                    data.writeUTF(Objects.toString(Macro.getLocal("saving"),""));
+                    data.writeUTF(Objects.toString(Macro.getLocal("control"),""));
+                }
+            }
+            start(jar);
+            payload.writeTo(stream);stream.flush();
+            Macro.setLocal("worker",Long.toString(worker.pid()));
+            return 0;
+        }catch(IOException|RuntimeException ex){
+            closePipe();Macro.setLocal("worker","0");return 0;
+        }
+    }
+    public static synchronized int alive(String[] ignored){
+        Macro.setLocal("worker",worker!=null&&worker.isAlive()?Long.toString(worker.pid()):"0");
+        return 0;
+    }
+}

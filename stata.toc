@@ -1,5 +1,5 @@
 v 3
 d DoAI for Stata
-d Local checks on Windows, Mac and Linux, with optional AI review.
-d Run net describe doai to see the requirements and the file list.
-p doai Check Stata code and suggest the next line
+d Local checks and next-line suggestions with optional Codex or Claude.
+d For requirements and the file list, run net describe doai.
+p doai Check Stata code as you write

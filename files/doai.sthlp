@@ -2,6 +2,7 @@
 {viewerjumpto "Quick start" "doai##start"}{...}
 {viewerjumpto "Worked examples" "doai##examples"}{...}
 {viewerjumpto "Loop example" "doai##loop"}{...}
+{viewerjumpto "Scan a folder" "doai##scan"}{...}
 {viewerjumpto "Installation" "doai##install"}{...}
 {viewerjumpto "Syntax" "doai##syntax"}{...}
 {viewerjumpto "Description" "doai##description"}{...}
@@ -20,7 +21,7 @@
 
 {pstd}
 {help doai##examples:Examples} | {help doai##loop:Fix a loop} |
-{help doai##install:Install} | {help doai##syntax:Syntax} |
+{help doai##scan:Scan a folder} | {help doai##install:Install} | {help doai##syntax:Syntax} |
 {help doai##privacy:AI and privacy} | {help doai##trouble:Help}{p_end}
 
 {marker start}{...}
@@ -34,15 +35,17 @@ Local checks need no AI account.{p_end}
 {p 8 8 2}{cmd:doai demo}{p_end}
 
 {pstd}
-On Windows, {cmd:doai} follows the active Do-file Editor tab, including
-unsaved edits. On Mac and Linux, {cmd:doai} opens a separate DoAI editor.
-Paste code there or use {bf:Open} to follow a saved file. To try the
-same editor on Windows, type {cmd:doai demo, portable}.{p_end}
+On 64-bit Windows with Java 21 or newer, {cmd:doai} follows the
+active English Do-file Editor tab, including unsaved edits.
+On Mac, Linux and older runtimes, it opens a separate DoAI editor.
+Use {bf:Open copy} to edit a draft or paste your code there.
+On Windows, try {cmd:doai demo, portable} to see this editor.{p_end}
 
 {pstd}
-Choose {bf:Float} for a side panel or {bf:Dock} to bring it back.
-Type {cmd:doai stop} to finish. Use {cmd:doai stop, portable} for a
-portable window opened on Windows.{p_end}
+Use {bf:Move} to choose the right side, bottom or floating window.
+Try {cmd:doai next} and {cmd:doai previous} to visit flagged lines.
+Use {cmd:doai stop} to close the panels. Save a copy of any edited
+draft first.{p_end}
 
 {marker examples}{...}
 {title:Worked examples}
@@ -60,7 +63,7 @@ For the optional portable editor on Windows, substitute
 
 {pstd}
 Expect {cmd:r(errors) = 1} and {cmd:r(warnings) = 1}.
-Click {bf:Line 10} in Checks. The red underline marks a test using
+Choose line 10 in Checks, then click {bf:Go to line 10}. The red underline marks a test using
 one equal sign. Replace the complete line with{p_end}
 
 {p 8 8 2}{cmd:count if expensive == 1}{p_end}
@@ -151,19 +154,26 @@ line is{p_end}
 
 {p 8 8 2}{cmd:summarize price, detail}{p_end}
 
-{pstd}{bf:6. Ask a model about a small selection}{p_end}
+{pstd}{bf:6. Ask a coding agent about a selection}{p_end}
 
 {pstd}
-Select the line defining {cmd:expensive} in the practice file.
-Choose a signed-in CLI. These commands open previews.{p_end}
+In the practice file, select only the line defining {cmd:expensive}.
+Open the agent with either of these commands.{p_end}
 
-{p 8 8 2}{cmd:doai review, provider(claude)}{p_end}
+{p 8 8 2}{cmd:doai agent, provider(claude)}{p_end}
+{p 8 8 2}{cmd:doai agent, provider(codex)}{p_end}
 
 {pstd}
-Try the question "What happens when price is missing?" Read the
-exact prompt before sending. Choose Cancel to keep it local.
-For a prediction, clear the selection, place the cursor on the
-blank line and use{p_end}
+Ask "What happens when price is missing?" Choose {bf:Preview}.
+Read the {bf:Outgoing prompt} tab. Only choose {bf:Send} if the text
+can be shared with that provider. Close the window to keep the
+preview local. {bf:Suggested code} shows the example to copy.
+Local checks continue while the answer arrives.{p_end}
+
+{pstd}
+For a quick review preview, try {cmd:doai review, provider(claude)}.
+For a next-line preview, clear the selection and click the blank
+line above {cmd:count}, then type{p_end}
 
 {p 8 8 2}{cmd:doai predict, provider(codex)}{p_end}
 
@@ -177,7 +187,89 @@ They do not identify the calling file or check it automatically.{p_end}
 {p 8 8 2}{cmd:capture which doai}{p_end}
 {p 8 8 2}{cmd:if !_rc doai}{p_end}
 
+{pstd}{bf:8. Visit the findings without scrolling}{p_end}
+
+{pstd}
+Open a fresh practice file. Type the commands one at a time.
+The cursor moves to the next flagged line and wraps around.
+{cmd:previous} moves in reverse. These commands use local checks.{p_end}
+
+{p 8 8 2}{cmd:doai next}{p_end}
+{p 8 8 2}{cmd:doai next}{p_end}
+{p 8 8 2}{cmd:doai previous}{p_end}
+
+{pstd}{bf:9. Choose a layout in Windows}{p_end}
+
+{p 8 8 2}{cmd:doai side}{p_end}
+{p 8 8 2}{cmd:doai bottom}{p_end}
+{p 8 8 2}{cmd:doai float}{p_end}
+{p 8 8 2}{cmd:doai dock}{p_end}
+
+{pstd}
+Side puts checks on the right, bottom puts them below the code,
+and float opens a separate window. Dock fits the available space.
+Small or split views may require a floating panel.{p_end}
+
+{pstd}{bf:10. Check the package's example without opening a window}{p_end}
+
+{pstd}
+These commands use the installed file, even on a machine without a
+graphical display. Expect one error, one warning and line 8 first.{p_end}
+
+{p 8 8 2}{cmd:findfile doai_practice.do}{p_end}
+{p 8 8 2}{cmd:doai check using "`r(fn)'"}{p_end}
+{p 8 8 2}{cmd:return list}{p_end}
+
+{marker scan}{...}
+{pstd}{bf:11. Check a reproducibility package in one pass}{p_end}
+
+{pstd}
+Suppose you are in a project folder. Its {cmd:dofiles} subfolder
+contains {cmd:main.do}, several analysis scripts and an {cmd:ado}
+folder. Start with a local scan. This reads saved files without
+running any code or opening a dataset.{p_end}
+
+{p 8 8 2}{cmd:doai scan using "dofiles"}{p_end}
+{p 8 8 2}{cmd:return list}{p_end}
+
+{pstd}
+Compare {cmd:r(files)} with the number of scripts you expected.
+Investigate {cmd:r(skipped)} before relying on the totals. To get a
+row for every finding, choose a new CSV name. DoAI refuses to
+overwrite an existing file.{p_end}
+
+{p 8 8 2}{cmd:doai scan using "dofiles", saving("checks.csv")}{p_end}
+
+{pstd}
+Read the file, line, column, severity, rule, title and detail in
+{cmd:checks.csv}. If it points to line 12 of {cmd:main.do}, open
+that file and go to line 12. To inspect this file in Results, use{p_end}
+
+{p 8 8 2}{cmd:doai check using "dofiles/main.do"}{p_end}
+
+{pstd}
+This example uses a fictitious folder. Substitute your own paths.
+Only local checks run. The report can contain private paths and variable
+names, so keep it with the project.{p_end}
+
+{pstd}{bf:12. Investigate a warning without changing the file}{p_end}
+
+{pstd}
+In a new tab, type the following three lines. Leave them unrun.{p_end}
+
+{p 8 8 2}{cmd:gen duration = hours + minutes / 60}{p_end}
+{p 8 8 2}{cmd:replace duration = minutes if missing(hours)}{p_end}
+{p 8 8 2}{cmd:replace cost = price + tax if price >= 0 & tax >= 0}{p_end}
+
+{pstd}
+Line 2 mixes minutes with hours. If the intended output is hours
+and the missing hours should count as zero, use {cmd:minutes / 60}.
+For line 3, a missing price can satisfy the comparison and erase a
+known cost. If the inputs must both be observed, add
+{cmd:& !missing(price,tax)} to the condition.{p_end}
+
 {marker install}{...}
+
 {title:Install, update or remove}
 
 {pstd}
@@ -217,25 +309,38 @@ A manual copy in PERSONAL may take precedence. Use {cmd:which doai}
 before adding a second installation.{p_end}
 
 {pstd}
-Use Stata 17 or later and 64-bit Python 3.10 or later. A window
-requires Tk. The portable editor and its saved-file checks use
-Stata's Python integration. Verify the executable with
-{cmd:python query}. To change it before Python starts, substitute
-your own executable in this session-only example.{p_end}
-
-{p 8 8 2}{cmd:python set exec "/usr/local/bin/python3"}{p_end}
+Use Stata 17 or later with the bundled Java runtime, version 11
+or later. Type {cmd:java query} to check it. The package includes
+compiled Java, an ado command and Mata checks on returned results.
+There is no separate interpreter or build step for users.{p_end}
 
 {pstd}
-On Windows the native panel uses {cmd:pythonw.exe}. It checks the
-session override, the Python known to Stata, then a local Codex
-runtime. If necessary set the override to an existing file.
-The optional Windows portable editor can select that local Python
-for this session if Stata has no configured Python.{p_end}
-
-{p 8 8 2}{cmd:global DOAI_PYTHON "C:/Python312/pythonw.exe"}{p_end}
+Native editor integration needs 64-bit Windows with Java 21 or newer.
+The Windows test system used English StataNow/MP 19.5.
+Mac and Linux use the portable editor and await native testing.
+For a local check with no display, use {cmd:doai check using}
+and a filename.{p_end}
 
 {pstd}
-{bf:Update.} Save any drafts and stop DoAI. Repeat the original
+{bf:Moving from the earlier beta.} Save drafts and stop DoAI.
+If the old package used Python, the set of package
+files has changed. For a copy installed with {cmd:net install},
+remove the old package first. Then install the Java edition using
+one of the methods above.{p_end}
+
+{p 8 8 2}{cmd:which doai}{p_end}
+{p 8 8 2}{cmd:ado dir}{p_end}
+{p 8 8 2}{cmd:ado uninstall doai}{p_end}
+{p 8 8 2}{cmd:capture program drop doai}{p_end}
+
+{pstd}
+If Stata reports multiple matches, run {cmd:ado dir}. Identify the
+number of each DoAI entry. For example, {cmd:ado uninstall [3]}
+removes package number 3. Use this only if entry 3 actually names
+DoAI. Recheck the list before each removal. Reinstall once.{p_end}
+
+{pstd}
+{bf:Update a Java copy.} Save drafts and stop DoAI. Repeat the original
 {cmd:net install} command with {cmd:replace} at the end, whether
 you installed from GitHub or from a folder. Reload the command
 after the update. This example uses a folder.{p_end}
@@ -255,6 +360,9 @@ To remove a net-managed copy, close DoAI and type
 {p 8 12 2}{cmd:doai} [{cmd:watch}] [{cmd:using} {it:filename}]
 [{cmd:,} {opt provider(name)} {opt portable}]{p_end}
 
+{p 8 12 2}{cmd:doai agent} [{cmd:using} {it:filename}]
+[{cmd:,} {opt provider(name)} {opt portable}]{p_end}
+
 {p 8 12 2}{cmd:doai review} [{cmd:using} {it:filename}]
 [{cmd:,} {opt provider(name)} {opt portable}]{p_end}
 
@@ -265,10 +373,14 @@ To remove a net-managed copy, close DoAI and type
 {p 8 12 2}{cmd:doai check} [{cmd:using} {it:filename}]
 [{cmd:,} {opt portable}]{p_end}
 
+{p 8 12 2}{cmd:doai scan using} {it:folder_or_file}
+[{cmd:,} {opt saving(filename.csv)}]{p_end}
+
 {p 8 12 2}{cmd:doai status} [{cmd:using} {it:filename}]
 [{cmd:,} {opt portable}]{p_end}
 
-{p 8 12 2}{cmd:doai} {cmd:dock} | {cmd:float} | {cmd:library} |
+{p 8 12 2}{cmd:doai} {cmd:dock} | {cmd:side} | {cmd:bottom} | {cmd:float} |
+{cmd:next} | {cmd:previous} | {cmd:library} |
 {cmd:refresh} | {cmd:history} | {cmd:stop} [{cmd:,} {opt portable}]{p_end}
 
 {p 8 12 2}{cmd:doai menu} | {cmd:doai help}{p_end}
@@ -284,7 +396,10 @@ dock can use the right side or bottom of Stata's editor. The portable
 dock sits in DoAI's own window.{p_end}
 
 {pstd}
-{cmd:doai check} prints findings in Results. {cmd:doai status}
+{cmd:doai check} prints findings in Results. {cmd:doai scan} reads
+one saved script or a tree of folders, checking each file separately.
+It ignores other extensions, symbolic links and version control
+folders. It does not follow calls to other scripts. {cmd:doai status}
 reports the editor state, command counts and available clients.
 {cmd:doai stop} requests closure for this Stata session. Save any
 unsaved portable draft first. Close History with its window button.{p_end}
@@ -304,16 +419,22 @@ without jumping to the code or inserting text. For a live check of
 the current unsaved draft, omit {cmd:using}.{p_end}
 
 {phang}
+{opt saving(filename.csv)} writes a new UTF-8 CSV with the findings
+from {cmd:scan}. Use an existing parent folder. Each finding has a
+one-based line and column. Skipped files have a separate row.
+Files without findings have no row.{p_end}
+
+{phang}
 {opt portable} selects the separate DoAI editor. It is automatic
 on Mac and Linux. On Windows, specify it on each command for that
 editor, for example {cmd:doai check, portable}.
 {cmd:doai portable} is shorthand for {cmd:doai, portable}.
-A portable check of a saved file works without Tk.{p_end}
+A saved file can be checked without displaying a window.{p_end}
 
 {phang}
 {opt provider(name)} selects {cmd:codex} or {cmd:claude}. A new panel
 starts with Codex unless you specify Claude. The default model comes
-from the CLI. The Windows native panel also has a model selector.
+from the CLI. Choose a specific model from the selector in Agent.
 The review shows the reported model name when available.{p_end}
 
 {marker checks}{...}
@@ -322,7 +443,7 @@ The review shows the reported model name when available.{p_end}
 {pstd}
 Red underlines flag likely errors. Amber marks warnings.
 Short labels appear where the line has room. The panel lists
-findings even when labels do not fit. Click a line number to jump.
+findings even when labels do not fit. Double-click a finding to jump.
 {bf:Copy} copies a proposed fix. Replace only the relevant code.
 Marks are temporary and stay out of the saved file.{p_end}
 
@@ -330,7 +451,11 @@ Marks are temporary and stay out of the saved file.{p_end}
 Local checks use the entire document, even with a selection.
 They cover common assignment, comparison, loop and display errors,
 missing delimiters, unclosed blocks, misspellings, missing-value risks
-and some merge problems. Structured option tables from installed help
+and some merge problems. DoAI can flag overlapping recodes, repeated
+tests, likely encoding problems, long labels and calculations with
+inconsistent units. Saved-file checks also look for matching helper
+commands beside the file and under its {cmd:ado} subfolder.
+Structured option tables from installed help
 can suggest spellings. These tables can omit valid options.
 Use {cmd:help} for the command to verify a warning.{p_end}
 
@@ -342,51 +467,64 @@ are skipped. The size limit is 4 MiB. Statements over 80,000 characters
 receive a note and are skipped.{p_end}
 
 {pstd}
-For a local prediction, pause at the end of a partial command or on a
-blank line after a supported command. In the native Windows editor,
-right-click a cursor suggestion to dismiss it. Press Esc to close
-Stata's completion list. For portable editing, insert from the
-{bf:Next} bar. {bf:Pause} suspends checks and hides the marks.{p_end}
+For a local prediction, pause at the end of a partial command or
+on a blank line after a supported command. Try {cmd:summ} or
+{cmd:sum price, det}. Choose {bf:Insert} in the Next bar. The text
+and cursor must still match the preview. The portable editor also
+accepts Ctrl+Space or Command+Space, subject to OS shortcuts.
+{bf:Pause} suspends checks and hides the marks.{p_end}
 
 {marker privacy}{...}
 {title:AI and privacy}
 
 {pstd}
-Remote AI starts off. {cmd:doai review} previews the selection or,
-if none, the full file. {cmd:doai predict} previews a cursor request.
-Check the prompt, including comments and strings. Cancel to keep the
-request local. On Windows the native panel also offers {bf:Full tab}
-and {bf:Full prompt}.{p_end}
+The local checker and local predictions do not send source text.
+The optional agent uses a signed-in Codex or Claude Code command-line
+client on your machine. The ChatGPT desktop installation can supply
+Codex. A Claude desktop installation alone may still need Claude Code.
+Verify sign-in with {cmd:codex login status} or {cmd:claude auth status}
+in a terminal. DoAI checks subscription sign-in before sending. It
+does not read desktop chats, request API keys or run model tools.{p_end}
 
 {pstd}
-A signed-in Codex or Claude Code command-line client is required for
-remote review. A desktop chat app alone may not provide that client.
-DoAI checks the subscription sign-in and removes API-key variables
-from the child environment. Plan limits and extra charges may apply.
-Remove credentials, respondent data, private paths and restricted
-content. The filters cannot catch every sensitive field.{p_end}
+{cmd:doai agent} opens a conversation. {cmd:doai review} and
+{cmd:doai predict} open previews. The selection is used when present.
+Otherwise the whole document is included. {bf:Include whole file}
+overrides a selection. Whole-file follow-ups may include up to
+three earlier exchanges on the same tab and client. Select an excerpt
+or choose {bf:New chat} to exclude earlier turns.{p_end}
 
 {pstd}
-On the native Windows panel, {bf:Auto AI for this tab} requires separate
-confirmation. It sends the full tab after 12 idle seconds and changed
-versions at most once per minute, up to 10 requests per activation.
-It requires an active tab without a selection. Changing documents or
-providers, pausing or an AI error disarms automatic review.
-A sent request may count toward usage.{p_end}
+Inspect the prompt before sending. It can include comments, paths,
+strings and relevant command hints. Keep confidential information
+out of requests. Guards for likely tokens and inline data can miss
+sensitive text. The service receives the approved text. Provider
+terms, usage limits and charges can apply. Responses can be wrong.
+Verify suggestions before editing or running code.{p_end}
 
 {pstd}
-A request allows 160,000 source characters and an 800-character
-question. Results from obsolete document versions are discarded.
-DoAI never runs a suggestion automatically.{p_end}
+On native Windows, automatic review is off initially. To enable it,
+choose {bf:New chat}, clear any selection and preview a full tab
+with a blank question. Use {bf:Auto off} and confirm to allow future
+whole-tab requests without reviewing each prompt. After an edit,
+DoAI waits for 12 idle seconds, then sends at most once a minute
+and at most 10 times per activation. It needs the focused editor.
+Changing tabs or clients, pausing, closing Agent or a request failure
+stops automatic review. Cancellation may still count toward usage.{p_end}
 
 {pstd}
-{cmd:doai history} opens encrypted requests and replies, including
-submitted code. {cmd:doai status} shows the directory. Windows uses
-the current account's data protection. Mac and Linux require the
-optional Python {cmd:cryptography} package for AI. Protect the
-{cmd:Keys} folder beside {cmd:Reviews}. Losing the key can make
-records unreadable. The CLIs have no per-request store setting.
-Provider retention is separate.{p_end}
+Each request allows 160,000 source characters and a 1,200-character
+question. DoAI keeps replies to older versions separate from current
+line markers. It never executes an answer.{p_end}
+
+{pstd}
+{cmd:doai history} opens local encrypted requests and replies, including
+submitted code. {cmd:doai status} shows their folder. On supported
+Windows systems DoAI uses account data protection. Other systems use
+Java encryption and an owner-only key. Protect both {cmd:Keys} and
+{cmd:Reviews}. Losing the key may make records unreadable.
+The clients have no per-request store option. Provider retention
+is separate.{p_end}
 
 {marker library}{...}
 {title:Command library}
@@ -411,10 +549,23 @@ available when offline. No packages are installed or upgraded.{p_end}
 
 {pstd}
 {cmd:check} returns scalars {cmd:r(issues)} for all findings including
-notes, {cmd:r(errors)}, {cmd:r(warnings)} and {cmd:r(lines)} for physical
+{cmd:r(notes)}, {cmd:r(errors)}, {cmd:r(warnings)} and {cmd:r(lines)} for physical
 lines including a final empty editor line. A successful check can have
 findings. {cmd:check} and {cmd:status} return scalar {cmd:r(running)}
 equal to 1 when the selected panel is open and 0 otherwise.{p_end}
+
+{pstd}
+{cmd:r(first)} is the first flagged line, or zero if none.
+{cmd:r(check_ms)} measures the local scan in milliseconds and
+excludes startup, file reading and displaying the report.
+Results prints up to 150 findings. The panel can show more.{p_end}
+
+{pstd}
+{cmd:scan} returns {cmd:r(files)} and {cmd:r(skipped)}, and totals for
+{cmd:r(lines)}, {cmd:r(issues)}, {cmd:r(errors)}, {cmd:r(warnings)} and
+{cmd:r(notes)}. Here {cmd:r(check_ms)} includes reading files and
+writing the optional CSV. The summary lists up to 70 entries.
+Use {help doai##scan:saving()} for the complete report.{p_end}
 
 {marker trouble}{...}
 {title:Troubleshooting}
@@ -430,7 +581,7 @@ English StataNow/MP 19.5 for Windows. A small, split or incompatible
 view may require Float. For an independent editor use
 {cmd:doai, portable}. To read an existing saved file directly, try
 {cmd:doai check using "analysis.do"}. Replace the sample path.
-No result within 15 seconds produces a timeout.{p_end}
+If Stata is busy, finish the current operation and try again.{p_end}
 
 {pstd}
 {bf:After an update.} Use {cmd:doai stop}, wait for closure and type
@@ -438,7 +589,7 @@ No result within 15 seconds produces a timeout.{p_end}
 your work and reopen Stata at a convenient time.{p_end}
 
 {pstd}
-{bf:AI is unavailable.} Use {cmd:doai status} and verify the CLI
+{bf:AI is unavailable.} Use {cmd:doai status} and verify the client
 sign-in. Local predictions and syntax checks work independently.{p_end}
 
 {marker author}{...}

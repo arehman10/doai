@@ -1,4 +1,4 @@
-*! DoAI for the Stata Do-file Editor
+*! version 1.0.0 beta 1   15dec2026   Attique Ur Rehman
 program define doai, rclass
     version 17
     // Default to a live connection to the current Do-file Editor.
@@ -6,14 +6,14 @@ program define doai, rclass
     local action = lower("`action'")
     if inlist("`action'", "", ",", "using") local action watch
     else local 0 `"`macval(rest)'"'
-    syntax [using/] [, Provider(string) PORTABLE]
+    syntax [using/] [, Provider(string) PORTABLE SAVing(string)]
     if "`action'" == "portable" {
         local action watch
         local portable portable
     }
     if "`c(os)'" != "Windows" local portable portable
     local provider = lower("`provider'")
-    if !inlist("`action'", "watch", "review", "predict", "check", "status", "stop", "menu", "demo") & !inlist("`action'", "help", "history", "library", "refresh", "dock", "float") {
+    if !inlist("`action'", "watch", "review", "predict", "check", "status", "stop", "menu", "demo", "scan") & !inlist("`action'", "help", "history", "library", "refresh", "dock", "float", "next", "previous", "agent") & !inlist("`action'", "side", "bottom") {
         display as error "Unknown action. Type help doai for examples."
         exit 198
     }
@@ -21,15 +21,30 @@ program define doai, rclass
         display as error "Choose provider(codex) or provider(claude)."
         exit 198
     }
-    if "`provider'" != "" & !inlist("`action'", "watch", "review", "predict", "demo") {
-        display as error "The provider option applies to watch, review, predict or demo."
+    if "`provider'" != "" & !inlist("`action'", "watch", "review", "predict", "demo", "agent") {
+        display as error "The provider option applies to watch, review, predict, agent or demo."
         exit 198
     }
-    if `"`macval(using)'"' != "" & !inlist("`action'", "watch", "review", "check", "status") {
-        display as error "A filename is valid only with watch, review, check or status."
+    if `"`macval(using)'"' != "" & !inlist("`action'", "watch", "review", "check", "status", "agent", "scan") {
+        display as error "Use a filename with watch, review, check, agent, scan or status."
         exit 198
     }
 
+    if "`action'" != "scan" & `"`macval(saving)'"' != "" {
+        display as error "Use saving() with doai scan using a folder or source file."
+        exit 198
+    }
+    if "`action'" == "scan" {
+        if `"`macval(using)'"' == "" {
+            display as error "Specify a folder or source file after doai scan using."
+            exit 198
+        }
+        tempfile control
+        tempname job
+        file open `job' using `"`control'"', write text
+        file write `job' "scan" _n
+        file close `job'
+    }
     if "`action'" == "help" {
         help doai
         exit
@@ -43,7 +58,12 @@ program define doai, rclass
             window menu append submenu "stUser" "DoAI"
             window menu append item "DoAI" "Show live checks" "doai"
             window menu append item "DoAI" "Dock in the editor" "doai dock"
+            window menu append item "DoAI" "Place on the right" "doai side"
+            window menu append item "DoAI" "Place below the code" "doai bottom"
             window menu append item "DoAI" "Show floating panel" "doai float"
+            window menu append item "DoAI" "Next issue" "doai next"
+            window menu append item "DoAI" "Previous issue" "doai previous"
+            window menu append item "DoAI" "Ask the coding agent..." "doai agent"
             window menu append item "DoAI" "Review with Codex..." "doai review, provider(codex)"
             window menu append item "DoAI" "Review with Claude..." "doai review, provider(claude)"
             window menu append item "DoAI" "Predict next code..." "doai predict"
@@ -60,167 +80,111 @@ program define doai, rclass
         exit
     }
 
-    quietly findfile doai.ado
-    local root = substr(`"`r(fn)'"', 1, strlen(`"`r(fn)'"') - strlen("doai.ado"))
-    // Stata keeps the Python modules in PLUS/py and the help and demo in PLUS/d.
-    // Also accept a complete flat copy in a site or personal ado directory.
-    local app `"`root'doai_main.py"'
-    capture confirm file `"`app'"'
-    if _rc {
-        local folder = subinstr(`"`root'"', "\", "/", .)
-        if lower(substr(`"`folder'"', -3, .)) == "/d/" {
-            local folder = substr(`"`folder'"', 1, strlen(`"`folder'"') - 2)
-            local app `"`folder'py/doai_main.py"'
-        }
-    }
-    local folder = substr(`"`app'"',1,strlen(`"`app'"')-strlen("doai_main.py"))
-    local bridge `"`folder'doai_portable.py"'
-    local examplefile `"`root'doai_practice.do"'
-    if `"`macval(using)'"' != "" {
+    if "`action'" != "scan" & `"`macval(using)'"' != "" {
         confirm file `"`macval(using)'"'
         if lower(substr(`"`macval(using)'"',-3,.)) != ".do" & lower(substr(`"`macval(using)'"',-4,.)) != ".ado" {
             display as error "Specify a .do or .ado file, including its extension."
             exit 198
         }
     }
+    local bridge `"`c(sysdir_stata)'utilities/jar"'
+    quietly findfile doai.jar
+    local jar `"`r(fn)'"'
+    local ver "`c(stata_version)'"
+    local pwd `"`c(pwd)'"'
+    foreach dir in base site personal plus oldplace {
+        local `dir' `"`c(sysdir_`dir')'"'
+    }
 
+    // No text from the editor is evaluated as a Stata command.
     tempfile report
-    if "`portable'" != "" {
-        confirm file `"`bridge'"'
-        capture quietly python query
-        if !_rc {
-            local exe `"`r(execpath)'"'
-            local pythonver "`r(version)'"
+    local worker 0
+    if "`action'" == "demo" & "`portable'" == "" {
+        capture quietly java query
+        local jver "`r(version)'"
+        if regexm("`jver'", "^([0-9]+)") {
+            if real(regexs(1)) < 21 local portable portable
         }
-        // Portable on Windows is explicit. Only when Stata has no configured
-        // Python, try the existing local runtime for this session alone.
-        if `"`macval(exe)'"' == "" & "`c(os)'" == "Windows" {
-            local home : environment USERPROFILE
-            local probe `"$DOAI_PYTHON"'
-            if `"`macval(probe)'"' == "" {
-                local probe `"`home'\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe"'
-            }
-            if lower(substr(`"`macval(probe)'"',-11,.)) == "pythonw.exe" {
-                local probe = substr(`"`macval(probe)'"',1,strlen(`"`macval(probe)'"')-11)+"python.exe"
-            }
-            capture confirm file `"`macval(probe)'"'
-            if !_rc {
-                capture quietly python set exec `"`macval(probe)'"'
-                if !_rc {
-                    quietly python query
-                    local exe `"`r(execpath)'"'
-                    local pythonver "`r(version)'"
-                    display as text "DoAI selected the local Python for this Stata session only."
-                }
-            }
-        }
-        if `"`macval(exe)'"' == "" | !regexm("`pythonver'", "^3[.]([0-9]+)") {
-            display as error "Configure Python 3.10 or newer with python set exec. See help doai##install."
-            exit 601
-        }
-        local minor = real(regexs(1))
-        if `minor' < 10 {
-            display as error "DoAI requires Python 3.10 or newer. See help doai##install."
-            exit 198
-        }
-        local version "`c(stata_version)'"
-        foreach dir in base site personal plus oldplace {
-            local root_`dir' `"`c(sysdir_`dir')'."'
-        }
-        local folder `"`c(pwd)'"'
-        // Pass paths as Stata locals. Never interpolate user code in a command.
-        capture noisily python script `"`bridge'"'
-        if _rc {
-            display as error "Could not start portable DoAI. See help doai##install."
-            exit 498
+        if "`portable'" == "" {
+            quietly findfile doai_practice.do
+            local template `"`r(fn)'"'
+            tempfile example
+            local folder `"`example'-doai"'
+            mkdir `"`folder'"'
+            copy `"`template'"' `"`folder'/practice.do"'
+            doedit `"`folder'/practice.do"'
         }
     }
-    else {
-        confirm file `"`app'"'
-        // Use the user's override, the Python known to Stata, or the local Codex runtime.
-        local python `"$DOAI_PYTHON"'
-        if `"`macval(python)'"' == "" {
-            capture quietly python query
-            if !_rc {
-                local exe `"`r(execpath)'"'
-                local version `"`r(version)'"'
-                local arch `"`r(arch)'"'
-                if regexm("`version'", "^3[.]([0-9]+)") {
-                    local minor = real(regexs(1))
-                    if `minor' >= 10 & "`arch'" == "64-bit" & lower(substr(`"`macval(exe)'"', -10, .)) == "python.exe" {
-                        local guess = substr(`"`macval(exe)'"', 1, strlen(`"`macval(exe)'"') - 10) + "pythonw.exe"
-                        capture confirm file `"`macval(guess)'"'
-                        if !_rc local python `"`macval(guess)'"'
-                    }
-                }
-            }
+    // Extract two small launchers. Stata loads them from a temporary
+    // directory and leaves the package JAR free for net install, replace.
+    tempfile staging
+    local dir `"`staging'-doai-bridge"'
+    nobreak {
+        mkdir `"`dir'"'
+        quietly cd `"`dir'"'
+        capture quietly unzipfile `"`jar'"', ifilter("(^Doai(Bridge|Worker)[.]class$)")
+        local jrc = _rc
+        quietly cd `"`pwd'"'
+        if !`jrc' {
+            capture noisily javacall DoaiBridge send, classpath("`dir'")
+            local jrc = _rc
         }
-        if `"`macval(python)'"' == "" {
-            local home : environment USERPROFILE
-            local python `"`home'\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\pythonw.exe"'
-        }
-        capture confirm file `"`macval(python)'"'
-        if _rc {
-            display as error "DoAI needs 64-bit Windows Python 3.10 or newer with Tk."
-            display as error "Set global DOAI_PYTHON to the full path of pythonw.exe. See help doai##install."
-            exit 601
-        }
-
-        if "`action'" == "demo" {
-            // A fresh practice folder keeps recovery files away from the installed template.
-            tempfile example
-            local stamp = subinstr("`c(current_time)'", ":", "", .)
-            local folder `"`example'-doai-`stamp'"'
-            mkdir `"`folder'"'
-            copy `"`examplefile'"' `"`folder'\practice.do"'
-            doedit `"`folder'\practice.do"'
-            local action watch
-        }
-
-        local args `"--mode `action' --stata `c(stata_version)' --roots "`c(sysdir_base)'." "`c(sysdir_site)'." "`c(sysdir_personal)'." "`c(sysdir_plus)'." "`c(sysdir_oldplace)'.""'
-        if "`provider'" != "" local args "`args' --provider `provider'"
-        if `"`macval(using)'"' != "" {
-            local args `"`args' --file "`macval(using)'""'
-        }
-
-        // winexec starts the helper directly. Never pass source code to a shell.
-        if !inlist("`action'", "check", "status", "stop") {
-            winexec "`python'" -I -B "`app'" `macval(args)'
-            exit
-        }
-
-        // Local checks return an atomically published, plain-text result.
-        winexec "`python'" -I -B "`app'" `macval(args)' --result "`report'"
+        capture erase `"`dir'/DoaiBridge.class"'
+        capture erase `"`dir'/DoaiWorker.class"'
+        capture rmdir `"`dir'"'
+    }
+    if `jrc' | "`worker'" == "0" {
+        display as error "DoAI could not start Stata's Java. See help doai##install."
+        exit 603
     }
     local ready 0
-    forvalues tries = 1/150 {
-        capture confirm file "`report'"
+    local polls = cond("`action'"=="scan", 120000, 1500)
+    forvalues i = 1/`polls' {
+        capture confirm file `"`report'"'
         if !_rc {
             local ready 1
             continue, break
         }
-        sleep 100
+        if mod(`i',100) == 0 {
+            quietly javacall DoaiBridge alive, classpath("`bridge'")
+            if "`worker'" == "0" continue, break
+        }
+        sleep 5
     }
     if !`ready' {
-        display as error "DoAI did not return a result within 15 seconds."
+        display as error "DoAI did not respond in time. Check java query and the package installation."
         exit 603
     }
     tempname fh
-    file open `fh' using "`report'", read text
+    file open `fh' using `"`report'"', read text
     file read `fh' header
+    // Mata validates all numeric return values before Stata expands them.
+    mata: st_local("valid", strofreal((cols(tokens(st_local("header")))==8 | (st_local("action")=="scan" & cols(tokens(st_local("header")))==9)) & all(strtoreal(tokens(st_local("header"))) :< .)))
+    if "`valid'" != "1" {
+        file close `fh'
+        display as error "The DoAI report was incomplete. Please repeat the command."
+        exit 498
+    }
     tokenize "`header'"
     file read `fh' row
     while r(eof) == 0 {
-        display as text _asis `"`macval(row)'"'
+        if `"`macval(row)'"' != "" display as text _asis `"`macval(row)'"'
         file read `fh' row
     }
     file close `fh'
     if `1' != 0 exit 498
-    if "`action'" == "check" {
+    if inlist("`action'", "check", "scan") {
         return scalar issues = `2'
         return scalar errors = `3'
         return scalar warnings = `4'
+        return scalar notes = `2'-`3'-`4'
         return scalar lines = `5'
+        if "`action'" == "scan" {
+            return scalar files = `7'
+            return scalar skipped = `9'
+        }
+        else return scalar first = `7'
+        return scalar check_ms = `8'/1000
     }
-    if inlist("`action'", "status", "check") return scalar running = `6'
+    return scalar running = `6'
 end
