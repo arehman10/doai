@@ -37,10 +37,27 @@ public final class Tests {
         equal(ChecksPane.listHeight(238,2),92);
         equal(ChecksPane.listHeight(238,30),114);
         equal(ChecksPane.listHeight(108,1),54);
-        equal(Dock.typingRoom(true,27,540,366),54);
-        equal(Dock.typingRoom(true,27,380,366),14);
-        equal(Dock.typingRoom(true,27,320,366),0);
-        equal(Dock.typingRoom(false,27,540,366),0);
+        equal(Dock.typingRoom(true,27),54);
+        equal(Dock.typingRoom(false,27),0);
+        // The longer label technically fits at 382 px but leaves only 14 px for typing.
+        equal(Dock.badgeWidth(true,27,382,368,100),100);
+        equal(Dock.badgeWidth(false,27,382,368,100),368);
+        equal(Dock.badgeWidth(false,27,367,368,100),100);
+        equal(Dock.badgeWidth(true,27,422,368,100),368);
+        equal(Dock.badgeWidth(true,27,421,368,100),100);
+        equal(Dock.badgeWidth(true,27,154,368,100),100);
+        equal(Dock.badgeWidth(true,27,153,368,100),0);
+        equal(Dock.badgeWidth(true,27,-5,368,100),0);
+        equal(Dock.badgeWidth(false,27,367,368,0),0);
+        equal(Dock.badgeWidth(false,27,368,368,0),368);
+        for(int h:new int[]{14,18,22,27,32,48,56}){
+            boolean fits=true;
+            for(int space=0;space<=25*h;space++){
+                int width=Dock.badgeWidth(true,h,space,14*h,4*h);
+                if(width!=(space>=16*h?14*h:space>=6*h?4*h:0))fits=false;
+            }
+            expect(fits,"typing space at line height "+h);
+        }
         equal(Dock.layout(0,0,1.75,"auto"),null);
         for(String mode:List.of("auto","side","bottom","strip")){
             var l=Dock.layout(1200,1255,1.75,mode);

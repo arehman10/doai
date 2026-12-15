@@ -279,9 +279,14 @@ final class Dock {
         }
         return front;
     }
-    // Reserve a few characters while a new scan is pending. Never push a label offscreen.
-    static int typingRoom(boolean editing,int height,int available,int width){
-        return editing?Math.max(0,Math.min(2*height,available-width)):0;
+    // Leave room for keys entered between snapshots before deciding how much text fits.
+    static int typingRoom(boolean editing,int height){
+        return editing?2*height:0;
+    }
+    static int badgeWidth(boolean editing,int height,int available,int full,int brief){
+        int budget=available-typingRoom(editing,height);
+        if(full<=budget)return full;
+        return brief<=budget?brief:0;
     }
     void paint(Scene scene){
         Target t=scene.t;
@@ -306,17 +311,17 @@ final class Dock {
             boolean error=spec.level==Finding.Level.ERROR;
             String shortName=spec.level.label(),full=spec.prediction?spec.text:shortName+"  ·  "+spec.text;
             int available=Math.min(area.width-spec.x-(int)(6*scale),spec.space);
-            int width=(int)Math.ceil((fm.stringWidth(full)+12)*scale);
-            if(width>available){
-                if(spec.prediction)continue;
-                full=shortName;width=(int)Math.ceil((fm.stringWidth(full)+12)*scale);
-                if(width>available)continue;
-            }
+            int natural=(int)Math.ceil((fm.stringWidth(full)+12)*scale);
+            int brief=spec.prediction?0:(int)Math.ceil((fm.stringWidth(shortName)+12)*scale);
+            int width=badgeWidth(spec.editing,spec.height,available,natural,brief);
+            // The underline and panel still carry the finding when neither label fits.
+            if(width==0)continue;
+            if(width!=natural)full=shortName;
             b.attach(t.root);
             b.label.setText(full);b.label.setFont(font);
             b.label.setForeground(new Color(spec.prediction?0x376B6A:error?0x9E2630:0x834900));
             b.label.setBackground(new Color(spec.prediction?0xEBF5F4:error?0xFFE7E5:0xFFF0CC));
-            int room=typingRoom(spec.editing,spec.height,available,width);
+            int room=typingRoom(spec.editing,spec.height);
             b.place(new Rectangle(offset.x+spec.x+room,offset.y+spec.y,width,spec.height),!b.owned&&!front.contains(b.window)||focus!=lastFocus);
             count++;
         }

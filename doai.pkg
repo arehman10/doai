@@ -8,7 +8,7 @@ d checksums. Try ten exercises with made-up car listings in doai demo.
 d Local checks need no AI account. Use an optional signed-in Codex
 d or Claude Code command-line client to review code you choose.
 d
-d Java edition 1.0.0 beta 4
+d Java edition 1.0.0 beta 5
 d Requires Stata 17+ with its Java 11+ runtime. Native integration
 d requires 64-bit Windows, Java 21+ and an English Do-file Editor.
 d A separate editor is available on older runtimes, Mac and Linux.

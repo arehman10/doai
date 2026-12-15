@@ -1,6 +1,6 @@
 # DoAI for Stata
 
-**Java edition · 1.0.0 beta 4**
+**Java edition · 1.0.0 beta 5**
 
 DoAI checks a Stata do-file while you type. It marks likely problems on their lines, suggests a next command and lets you ask a signed-in coding agent for help. You can check a whole folder locally without opening an editor or running the scripts.
 
