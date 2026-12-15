@@ -11,15 +11,18 @@ import static java.util.concurrent.TimeUnit.*;
 
 /** One warm worker per Stata session. Command input is a private pipe from the Java plugin. */
 public final class Main {
-    static final String VERSION="1.0.0-beta.2";
+    static final String VERSION="1.0.0-beta.3";
     static final ExecutorService IO=Background.IO;
     static final class Request {
         final String action,provider,version;
         final boolean portable;
-        final Path file,reply,output,control;
+        final Path file,reply,output,control,manifest,dataRoot,dictionary;
+        final boolean quick;
+        static Path resolve(Path cwd,String s){return s.isEmpty()?null:cwd.resolve(s).toAbsolutePath().normalize();}
         final List<Path> roots=new ArrayList<>();
         Request(DataInputStream in)throws IOException{
-            if(!"doai/1".equals(in.readUTF()))throw new IOException("Unexpected DoAI bridge version.");
+            String protocol=in.readUTF();
+            if(!protocol.equals("doai/2")&&!protocol.equals("doai/1"))throw new IOException("Unexpected DoAI bridge version.");
             action=in.readUTF();provider=in.readUTF();portable=!in.readUTF().isEmpty();
             String input=in.readUTF();reply=Path.of(in.readUTF()).toAbsolutePath().normalize();
             Path cwd=Path.of(in.readUTF());version=in.readUTF();
@@ -31,7 +34,11 @@ public final class Main {
             if(action.equals("scan")){
                 String save=in.readUTF();output=save.isEmpty()?null:cwd.resolve(save).toAbsolutePath().normalize();
                 control=Path.of(in.readUTF()).toAbsolutePath().normalize();
-            }else output=control=null;
+                if(protocol.equals("doai/2")){
+                    manifest=resolve(cwd,in.readUTF());dataRoot=resolve(cwd,in.readUTF());
+                    dictionary=resolve(cwd,in.readUTF());quick=!in.readUTF().isEmpty();
+                }else{manifest=dataRoot=dictionary=null;quick=false;}
+            }else{output=control=manifest=dataRoot=dictionary=null;quick=false;}
         }
         void report(String header,String message)throws IOException{
             if(Files.exists(reply,LinkOption.NOFOLLOW_LINKS))throw new IOException("The response path is already in use.");
@@ -145,10 +152,13 @@ public final class Main {
         }
         index.prepare(r);
         if(r.action.equals("scan")){
-            var scan=new Scan(r.file,r.output,r.control,index.get());
+            if(!r.provider.isEmpty()&&!r.quick&&r.manifest==null&&r.dictionary==null)
+                throw new IOException("Restart Stata to load the updated metadata options.");
+            var scan=new Scan(r.file,r.output,r.control,index.get(),r.manifest,r.dataRoot,r.dictionary,r.quick);
             String result=scan.run();
             r.report("0 "+scan.findings+" "+scan.errors+" "+scan.warnings+" "+scan.lines+" 0 "+scan.files+" "+
-                     (scan.nanos/1000)+" "+scan.skipped,result);
+                     (scan.nanos/1000)+" "+scan.skipped+" "+scan.extended+" "+scan.hashed+" "+scan.mismatches+
+                     " "+scan.absent+" "+scan.blocked+" "+scan.definitions,result);
             return;
         }
         if(r.action.equals("refresh")){index.refresh(true);r.reply(true,!panels.isEmpty(),"DoAI is refreshing installed help and public command names in the background. See doai status.");return;}

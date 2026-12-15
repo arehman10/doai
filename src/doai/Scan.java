@@ -7,18 +7,28 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.util.*;
 import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 
-/** Read saved Stata source only. Never load a project, follow symbolic links or run commands. */
+/** Read local source and explicitly selected metadata. Never execute the project. */
 final class Scan {
     private final Path root,control,output;
     private final Library library;
+    private final Path manifest,dataRoot,dictionary;
+    private final boolean quick;
+    private Project project;
+    int extended,hashed,mismatches,absent,blocked,definitions;
+    private final StringBuilder alerts=new StringBuilder();
     private final StringBuilder log=new StringBuilder();
     private BufferedWriter csv;
     long files,skipped,lines,findings,errors,warnings,nanos;
     private static final int DISPLAY=70;
     Scan(Path root,Path output,Path control,Library library){
+        this(root,output,control,library,null,null,null,false);
+    }
+    Scan(Path root,Path output,Path control,Library library,Path manifest,Path dataRoot,Path dictionary,boolean quick){
         this.root=root;this.output=output;this.control=control;this.library=library;
+        this.manifest=manifest;this.dataRoot=dataRoot;this.dictionary=dictionary;this.quick=quick;
     }
     private static boolean source(Path p){
+        if(p.getFileName()==null)return false;
         String s=p.getFileName().toString().toLowerCase(Locale.ROOT);
         return s.endsWith(".do")||s.endsWith(".ado");
     }
@@ -37,7 +47,15 @@ final class Scan {
         }
         csv.write("\r\n");
     }
-    private void active()throws IOException{
+    void extra(String file,int line,int column,Finding.Level level,String code,String title,String detail)throws IOException{
+        findings++;extended++;
+        if(level==Finding.Level.ERROR)errors++;
+        if(level==Finding.Level.WARNING)warnings++;
+        row(file,Integer.toString(line),Integer.toString(column),level.label(),code,title,detail);
+        if(extended<=25)alerts.append(clean(file)).append("  ").append(line).append("  [").append(code).append("] ").append(title)
+            .append("\n    ").append(clean(detail)).append('\n');
+    }
+    void active()throws IOException{
         if(Thread.currentThread().isInterrupted()||control!=null&&!Files.isRegularFile(control,NOFOLLOW_LINKS))
             throw new IOException("The folder check was interrupted.");
     }
@@ -60,7 +78,9 @@ final class Scan {
             skip(p,e.getClass()==IOException.class&&e.getMessage()!=null?e.getMessage():"Cannot read file.");
             return;
         }
-        var results=Checks.analyze(library,d);
+        Project.Reader reader=project==null?null:project.new Reader(file,d);
+        var results=Checks.inspect(library,d,reader);
+        if(reader!=null)reader.finish();
         files++;lines+=d.count();findings+=results.size();
         if(files+skipped<=DISPLAY)log.append(String.format(Locale.ROOT,"%7d  %7d  %s%n",d.count(),results.size(),file));
         for(Finding f:results){
@@ -110,16 +130,33 @@ final class Scan {
             try(BufferedWriter stream=temp==null?null:Files.newBufferedWriter(temp,StandardCharsets.UTF_8)){
                 csv=stream;
                 if(csv!=null)csv.write("file,line,column,severity,rule,title,detail\r\n");
+                if(quick&&(manifest!=null||dictionary!=null||dataRoot!=null))throw new IOException("Omit quick when using metadata.");
+                if(dataRoot!=null&&manifest==null)throw new IOException("Use root() with manifest().");
+                if(!quick){
+                    Codebook book=Codebook.load(dictionary);definitions=book.fields.size();
+                    project=new Project(book);
+                }
                 traverse();
+                if(manifest!=null){
+                    Path home=dataRoot!=null?dataRoot:(Files.isRegularFile(root,NOFOLLOW_LINKS)&&source(root)?root.toAbsolutePath().getParent():root);
+                    Integrity integrity=new Integrity(manifest,home,this);integrity.run();
+                    hashed=integrity.checked;mismatches=integrity.mismatch;absent=integrity.absent;blocked=integrity.blocked;
+                }
+                if(project!=null)project.finish(this);
             }
             active();
             if(temp!=null)Files.move(temp,output);
         }finally{if(temp!=null)Files.deleteIfExists(temp);}
         nanos=System.nanoTime()-start;
         if(files+skipped>DISPLAY)log.append("First "+DISPLAY+" entries shown. Use saving() for every finding.\n");
+        if(dictionary!=null)log.append("Dictionary variable names   ").append(definitions).append('\n');
+        if(manifest!=null)log.append("SHA-256    checked ").append(hashed).append("    mismatched ").append(mismatches)
+            .append("    absent ").append(absent).append("    unverified ").append(blocked).append('\n');
+        if(extended>0)log.append("\nProject findings    ").append(extended).append(extended>25?"    First 25 shown. Use saving() for the rest.":"")
+            .append('\n').append(alerts);
         if(output!=null)log.append("CSV saved to ").append(clean(output.toString())).append('\n');
         return "DoAI  |  "+files+" files checked  |  "+lines+" lines  |  "+skipped+" skipped\n"+
             errors+" errors, "+warnings+" warnings, "+(findings-errors-warnings)+" notes. No source executed.\n"+
-            "  Lines   Issues  Source\n"+log;
+            "  Lines    Local  Source\n"+log;
     }
 }

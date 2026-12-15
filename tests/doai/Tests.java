@@ -51,6 +51,11 @@ public final class Tests {
         for(String range:List.of("1/3","1(2)9","1 3 to 9","1 3 : 9","1 / 3","-2(.5)3","`first'/`last'"))
             check("forval x = "+range+" {\n    di as text \"y = `x'\"\n}");
         check("foreach x in 1 2 3 {\n    di as txt \"y = `x'\"\n}");
+        check("frame `work' {\n  forval d=1/3 {\n    count\n  }\n}");
+        check("frame draft {\ncount if id=1\n}","EQ");
+        check("frame draft {\ncount","OPEN");
+        check("frame draft: count if id=1","EQ");
+        check("frame draft {\nreplace code=. if code<0\n}\nreplace code=.b if code==-7");
         check("gen x == 1\nforval x in 1233\nbros","ASSIGN","FORIN","TYPO");
         check("sysuse auto, clearprice >= 10000\ncount if expensive = 1","LOADOPT","EQ");
         check("sysuse auto, clear\ngenerate byte expensive = price >= 10000\ncount if expensive = 1","MISS","EQ");
@@ -169,6 +174,24 @@ public final class Tests {
         var added=engine.check(db,draft("\n\nreplace x=1 if inlist(k,1,2)\nreplace x=2 if inlist(k,2,3)"));
         equal(added.get(0).line,4);
     }
+    static void tutorial()throws Exception{
+        try(var in=Tests.class.getResourceAsStream("/doai_practice.do")){
+            expect(in!=null,"Tutorial is included in the JAR");
+            String tutorial=new String(in.readAllBytes(),StandardCharsets.UTF_8).replace("\r\n","\n");
+            equal(tutorial,Files.readString(Path.of("files","doai_practice.do")).replace("\r\n","\n"));
+            var rows=result(tutorial);
+            equal(rows.size(),2);equal(rows.get(0).line,8);equal(rows.get(1).line,10);
+            int cursor=tutorial.indexOf("    \n    count")+4;
+            expect(cursor>=4,"Tutorial insertion point");
+            equal(Predict.get(db,draft(tutorial).at(cursor,cursor)),"tabulate expensive, missing");
+            String fixed=tutorial.replace("price >= 10000\n","price >= 10000 if !missing(price)\n")
+                .replace("count if expensive = 1","count if expensive == 1");
+            check(fixed);
+            String switched=tutorial.replace("    replace days = .d if days == -7\n    replace days = .  if days < 0",
+                "    replace days = .  if days < 0\n    replace days = .d if days == -7");
+            expect(result(switched).stream().anyMatch(f->f.code.equals("CODEORDER")),"Order exercise");
+        }
+    }
     static void batch(Path tmp)throws Exception{
         Path project=Files.createDirectory(tmp.resolve("project"));
         Path child=Files.createDirectory(project.resolve("sub folder"));
@@ -222,7 +245,7 @@ public final class Tests {
             Files.writeString(demo,"{synopt:{opt d:etail}}more{p_end}\n{synopt:{opt mean:only}}mean{p_end}");
             Files.writeString(reg,"{synopt:{opt vce(vcetype)}}variance{p_end}");
             db=new Library(List.of(root),"17");
-            placement();core();logic(root);batch(root);AgentTests.run(root);
+            placement();core();logic(root);tutorial();batch(root);ProjectTests.run(root);AgentTests.run(root);
             if(List.of(args).contains("history"))AgentTests.history(root);
             if(List.of(args).contains("bench")){
                 bench(db,1000,false);bench(db,10000,false);bench(db,10000,true);

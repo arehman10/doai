@@ -150,6 +150,10 @@ final class Logic {
             }
         }
     }
+    void resetFrame(){
+        direct=source=percent=lastTarget=lastKey=lastValue=converted=part=factor=missingVar="";
+        lastList=Set.of();
+    }
     void context(int pos,String s,String cmd,boolean macro){
         scale(pos,s,cmd,macro);
         strings(pos,s,cmd);
@@ -235,7 +239,7 @@ final class Logic {
             }
         }
     }
-    private static boolean includes(String s,String variable){
+    static boolean includes(String s,String variable){
         for(int at=s.indexOf(variable);at>=0;at=s.indexOf(variable,at+1)){
             int end=at+variable.length();
             if((at==0||!word(s.charAt(at-1)))&&(end==s.length()||!word(s.charAt(end))))return true;

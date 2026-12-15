@@ -57,11 +57,13 @@ public final class DoaiBridge {
             Path jar=Path.of(Macro.getLocal("jar")).toAbsolutePath().normalize();
             ByteArrayOutputStream payload=new ByteArrayOutputStream();
             try(DataOutputStream data=new DataOutputStream(payload)){
-                data.writeUTF("doai/1");
+                data.writeUTF("doai/2");
                 for(String key:keys)data.writeUTF(Objects.toString(Macro.getLocal(key),""));
                 if("scan".equals(Macro.getLocal("action"))){
                     data.writeUTF(Objects.toString(Macro.getLocal("saving"),""));
                     data.writeUTF(Objects.toString(Macro.getLocal("control"),""));
+                    for(String k:List.of("manifest","root","dictionary","quick"))
+                        data.writeUTF(Objects.toString(Macro.getLocal(k),""));
                 }
             }
             start(jar);

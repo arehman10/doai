@@ -23,7 +23,7 @@ final class Checks {
     private static final Pattern RIGHT=rx("\\s*+(?:[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)\\b|[a-z_]\\w*)");
     private static final Pattern RISK=Pattern.compile("(?<![\\w.$`])([a-zA-Z_]\\w*+)\\s*+(>=?)\\s*+(-?(?:\\d++(?:\\.\\d*+)?|\\.\\d++)(?:[Ee][+-]?\\d++)?)(?![\\w.])");
     private static final Pattern NO_CHECK=rx("^(?:(?:local|loc|global|gl|macro|file\\s+write|shell|winexec|notes?|label\\s+(?:var|variable))\\b|!|#|(?:mata|python|java)\\s*:)");
-    private static final Pattern CONTROL=rx("^(?:foreach|forv(?:a(?:l(?:u(?:e(?:s)?)?)?)?)?|while|if|else|cap(?:ture)?|qui(?:etly)?|noi(?:sily)?)\\b");
+    private static final Pattern CONTROL=rx("^(?:frame|foreach|forv(?:a(?:l(?:u(?:e(?:s)?)?)?)?)?|while|if|else|cap(?:ture)?|qui(?:etly)?|noi(?:sily)?)\\b");
     private static final Pattern CONDITION=rx("\\b(?:if|while|assert)\\s+");
     private static final Pattern RENAME=rx("rename\\s+("+NAME+")\\s+("+NAME+")");
     private static final Pattern PROGRAM=rx("^program\\s+(?:def(?:ine)?\\s+)?("+NAME+")");
@@ -60,10 +60,13 @@ final class Checks {
     final Library db;
     private final Document doc;
     private final Logic logic;
+    private final LocalFlow order;
+    private Project.Reader project;
     private final Set<String> noted=new HashSet<>();
     private final List<Finding> out=new ArrayList<>();
     private final ArrayDeque<Integer> blocks=new ArrayDeque<>(),comments=new ArrayDeque<>();
     private final Set<String> programs=new HashSet<>();
+    private final Set<Integer> frameBlocks=new HashSet<>();
     private final Map<String,Integer> defined=new HashMap<>();
     private int program=-1,preserve=-1,continuation=-1,statementStart=-1;
     private boolean semi,foreign,multilineQuote,starComment,legacy,outerLegacy;
@@ -98,7 +101,7 @@ final class Checks {
         }
     }
     private final Map<String,Parsed> cache;
-    private Checks(Library db,Document d,Map<String,Parsed> cache){this.db=db;doc=d;this.cache=cache;logic=new Logic(this,d);}
+    private Checks(Library db,Document d,Map<String,Parsed> cache){this.db=db;doc=d;this.cache=cache;logic=new Logic(this,d);order=new LocalFlow(this,d);}
     /** Each live editor owns its own cache on a single checker thread. */
     static final class Engine {
         private Library generation;
@@ -108,6 +111,10 @@ final class Checks {
             if(generation!=db||!doc.id.equals(source)){generation=db;source=doc.id;memo.clear();}
             return new Checks(db,doc,memo).run();
         }
+    }
+    static List<Finding> inspect(Library db,Document d,Project.Reader reader){
+        Checks c=new Checks(db,d,new HashMap<>());c.project=reader;
+        return c.run();
     }
     static List<Finding> analyze(Library db,Document d){return new Engine().check(db,d);}
     static List<Finding> analyze(Library db,String s){return analyze(db,Document.draft("test","Draft",s,0,0));}
@@ -240,7 +247,13 @@ final class Checks {
         if(cmd.equals("version")){
             Matcher v=VERSION.matcher(s);if(v.matches())legacy=Integer.parseInt(v.group(1))<8;
         }
+        boolean otherFrame=prefixed&&lower(key.substring(0,syntax.skip)).contains("frame ");
+        if(otherFrame||cmd.equals("frame"))resetFrame();
         logic.context(pos,s,cmd,macro);
+        if(!otherFrame){
+            order.visit(pos,s,cmd,project);
+            if(project!=null)project.visit(pos,s,cmd);
+        }else logic.resetFrame();
         boolean guarded=prefixed||macro||!blocks.isEmpty()||program>=0;
         if(guarded||!syntax.linear)defined.clear();
         if(guarded||syntax.flow)preserve=-1;
@@ -370,6 +383,10 @@ final class Checks {
             }
         }
     }
+    private void resetFrame(){
+        logic.resetFrame();order.clear();
+        if(project!=null)project.boundary();
+    }
     private void delimiters(String s,int pos,boolean prefixed){
         boolean control=CONTROL.matcher(s).find()||prefixed&&s.startsWith("{");
         Deque<Integer> stack=null;
@@ -377,9 +394,11 @@ final class Checks {
             char c=s.charAt(i);
             if(c=='{'&&control){
                 blocks.push(pos+i);
+                if(s.regionMatches(true,0,"frame",0,5))frameBlocks.add(pos+i);
                 if(i+1<s.length()&&!(legacy&&s.endsWith("}")))err(pos+i,pos+i+1,"INLINE","Move the body to the next line","End the control statement at its opening brace.","");
             }else if(c=='}'&&(i==0||control)){
-                if(blocks.isEmpty())err(pos+i,pos+i+1,"CLOSE","Unmatched closing brace","Check the preceding loop or condition.","");else blocks.pop();
+                if(blocks.isEmpty())err(pos+i,pos+i+1,"CLOSE","Unmatched closing brace","Check the preceding loop, condition or frame block.","");
+                else if(frameBlocks.remove(blocks.pop()))resetFrame();
                 if(i==0&&s.length()>1)err(pos,pos+1,"AFTER","Keep } on its own line","Start the next command on a separate line.","");
             }else if(c=='('||c=='['){
                 if(stack==null)stack=new ArrayDeque<>();stack.push(i);

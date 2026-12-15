@@ -1,6 +1,6 @@
 # DoAI for Stata
 
-**Java edition · 1.0.0 beta 2**
+**Java edition · 1.0.0 beta 3**
 
 DoAI checks a Stata do-file while you type. It marks likely problems on their lines, suggests a next command and lets you ask a signed-in coding agent for help. You can check a whole folder locally without opening an editor or running the scripts.
 
@@ -38,6 +38,14 @@ For offline installation, extract the source ZIP and pass the full path of the f
 2. Choose line 10 in **Checks**. Change `count if expensive = 1` to `count if expensive == 1`.
 3. On line 8, decide what missing price means. To leave the flag missing when the price is unknown, use `generate byte expensive = price >= 10000 if !missing(price)`.
 4. Put the cursor on the blank line above `count`. Choose **Insert** to accept the next-line suggestion or keep typing. Use Undo to remove an insertion.
+5. Run the whole practice file. Stata skips the puzzle and builds 12 car listings in a temporary frame. Six of the ten priced cars cost at least 10,000. Try a cutoff of 13,000 in a copy to get three of ten. The ten sections also cover grouped summaries, loops, percentages, special responses, weighted samples, panel layouts and project checks.
+
+You can run the worked examples directly from Stata. They leave your active data in their own frame.
+
+```stata
+findfile doai_practice.do
+do "`r(fn)'"
+```
 
 For a loop such as `forval x = 1 2 3{`, Stata expects a range with a slash or a step. The checker also recognizes a separate display-style error on the next line. Try this correction.
 
@@ -87,7 +95,27 @@ return list
 
 The scan checks UTF-8 `.do` and `.ado` files in nested folders, with a 4 MiB limit per file. `r(files)` counts checked scripts and `r(skipped)` reports unreadable or unsupported entries. Omit `saving()` for a summary only. The optional UTF-8 CSV uses a new filename and includes the file, line, column, severity, rule, title and detail. It may include private names. Keep reports with the project.
 
-Checks cover common syntax and option mistakes, malformed loops, missing-value comparisons, overlapping recodes, merge indicators, variable labels and some calculations that mix units or lose information. They cannot prove that output is correct. Macro expansion, datasets, custom commands and survey definitions can change the meaning of code. DoAI checks files separately and skips embedded languages and inline data blocks. See `h doai##scan`.
+Checks cover common syntax and option mistakes, malformed loops, missing-value comparisons, overlapping recodes, merge indicators, variable labels and some calculations that mix units or lose information. They cannot prove that output is correct. Macro expansion, datasets, custom commands and survey definitions can change the meaning of code. The full scan compares common calculations, weights and mappings across related files. The editor checks the current document. Both skip embedded languages and inline data blocks. Try `h doai##scan` for examples you can reproduce.
+
+### Add evidence when you have it
+
+```stata
+doai scan using "dofiles", quick
+doai scan using "dofiles", dictionary("units.csv")
+doai scan using "dofiles", manifest("checksums.csv") root(".") saving("verified.csv")
+```
+
+- **Quick** runs the independent file checks. Omit `quick` to also look across files. For example, a normalized weight in one script can shift the median in a later script when cumulative weights are tied. Project checks look at simple expressions, literal names, some local assignments and the order in a shared driver. Restrict the folder to related scripts and check matching names, samples, branches and actual results.
+- **Dictionary** adds units, labels and optional unweighted category counts. For example, a reported 15 percent and a fallback of `refund / price` can mix 15 and 0.15 in the same variable. A UTF-8 CSV can start with the example below. Use one row per numeric category. A blank frequency is unknown. Only supply zero for a measured zero. `source` is the input filename. Match the dataset, version and population. You can also use a NADA metadata JSON export with a `variables` array, or a dedicated folder of 1–32 CSV or JSON files. Limits are 12 MB each and 48 MB total. No dictionary is downloaded automatically.
+- **Manifest** uses a trusted UTF-8 CSV with `path` and `sha256` columns. Supply a relative file path and 64 hexadecimal characters from the data provider. Choose `root()` as the folder containing those paths. It defaults to the scanned folder or a single script’s parent. DoAI reads listed bytes locally without loading a dataset into Stata. It skips links and rejects absolute paths and parent steps. You can combine `manifest()` and `dictionary()`.
+- **Results** include `r(project)` for additional findings, `r(variables)` for distinct dictionary names and `r(hashed)` for completed reads. `r(mismatches)` is a subset of the completed reads. `r(absent)` and `r(unverified)` are separate. Review skipped files and missing metadata before interpreting a clean scan.
+
+```csv
+variable,source,unit,label,value,category,frequency
+discount,books.dta,percent,Advertised discount,,,
+delivery,books.dta,,Delivered,1,Yes,89
+delivery,books.dta,,Delivered,2,No,0
+```
 
 ## Compatibility and privacy
 
@@ -117,7 +145,7 @@ java Build.java test bench history verify
 
 The first command builds the JAR after offline tests. The second includes synthetic timing and encrypted history tests and compares the build with the shipped JAR. Byte comparison requires the same JDK, sources and resources. The published build uses Stata’s Windows Zulu JDK 21.0.13 and targets Java 11. History tests need a file system that permits an owner-only key. Neither test contacts an AI provider.
 
-The net package installs four files. The JAR contains the Java bridge, checker, interfaces, agent, public index and practice resource. The Stata command temporarily extracts two launcher classes. The worker uses the same Java runtime, loads the package into memory, releases the installed JAR and communicates over a private pipe. There is no listening port. See `files/doai.sthlp` for all 12 examples.
+The net package installs four files. The JAR contains the Java bridge, checker, interfaces, agent, public index and practice resource. The Stata command temporarily extracts two launcher classes. The worker uses the same Java runtime, loads the package into memory, releases the installed JAR and communicates over a private pipe. There is no listening port. See `files/doai.sthlp` for all 16 examples.
 
 ## Author
 

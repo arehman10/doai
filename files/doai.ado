@@ -1,4 +1,4 @@
-*! version 1.0.0 beta 2   15dec2026   Attique Ur Rehman
+*! version 1.0.0 beta 3   15dec2026   Attique Ur Rehman
 program define doai, rclass
     version 17
     // Default to a live connection to the current Do-file Editor.
@@ -6,7 +6,8 @@ program define doai, rclass
     local action = lower("`action'")
     if inlist("`action'", "", ",", "using") local action watch
     else local 0 `"`macval(rest)'"'
-    syntax [using/] [, Provider(string) PORTABLE SAVing(string)]
+    syntax [using/] [, Provider(string) PORTABLE SAVing(string) MANifest(string) ROOT(string) DICTionary(string) QUICK]
+    if "`action'" == "audit" local action scan
     if "`action'" == "portable" {
         local action watch
         local portable portable
@@ -34,7 +35,22 @@ program define doai, rclass
         display as error "Use saving() with doai scan using a folder or source file."
         exit 198
     }
+    local meta = (`"`macval(manifest)'"' != "" | `"`macval(root)'"' != "" | `"`macval(dictionary)'"' != "")
+    if "`action'" != "scan" & (`meta' | "`quick'" != "") {
+        display as error "Use manifest(), root(), dictionary() and quick with doai scan."
+        exit 198
+    }
     if "`action'" == "scan" {
+        if `"`macval(root)'"' != "" & `"`macval(manifest)'"' == "" {
+            display as error "Use root() with manifest()."
+            exit 198
+        }
+        if `meta' & "`quick'" != "" {
+            display as error "Use quick without metadata options."
+            exit 198
+        }
+        // A cached older bridge must never silently ignore an extended request.
+        if `meta' | "`quick'" != "" local provider project
         if `"`macval(using)'"' == "" {
             display as error "Specify a folder or source file after doai scan using."
             exit 198
@@ -159,7 +175,7 @@ program define doai, rclass
     file open `fh' using `"`report'"', read text
     file read `fh' header
     // Mata validates all numeric return values before Stata expands them.
-    mata: st_local("valid", strofreal((cols(tokens(st_local("header")))==8 | (st_local("action")=="scan" & cols(tokens(st_local("header")))==9)) & all(strtoreal(tokens(st_local("header"))) :< .)))
+    mata: st_local("valid", strofreal((cols(tokens(st_local("header")))==8 | (st_local("action")=="scan" & cols(tokens(st_local("header")))==15)) & all(strtoreal(tokens(st_local("header"))) :< .)))
     if "`valid'" != "1" {
         file close `fh'
         display as error "The DoAI report was incomplete. Please repeat the command."
@@ -182,6 +198,12 @@ program define doai, rclass
         if "`action'" == "scan" {
             return scalar files = `7'
             return scalar skipped = `9'
+            return scalar project = `10'
+            return scalar hashed = `11'
+            return scalar mismatches = `12'
+            return scalar absent = `13'
+            return scalar unverified = `14'
+            return scalar variables = `15'
         }
         else return scalar first = `7'
         return scalar check_ms = `8'/1000

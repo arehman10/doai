@@ -29,8 +29,9 @@
 
 {pstd}
 Type the next command in Stata's {bf:Command} window. It opens
-practice code with two deliberate problems. Leave the code unrun.
-Local checks need no AI account.{p_end}
+a ten-part tutorial with two deliberate problems in a skipped block.
+Start by editing. To run the worked examples, see example 13 under
+{help doai##scan:project checks}. Local checks need no AI account.{p_end}
 
 {p 8 8 2}{cmd:doai demo}{p_end}
 
@@ -268,6 +269,103 @@ For line 3, a missing price can satisfy the comparison and erase a
 known cost. If the inputs must both be observed, add
 {cmd:& !missing(price,tax)} to the condition.{p_end}
 
+{pstd}{bf:13. Run the car-listing tutorial safely}{p_end}
+
+{pstd}
+From the Command window, run the whole installed example.
+Stata skips the opening puzzle and uses a temporary frame for the
+twelve made-up listings. Your active data stay in their own frame.
+The tutorial writes no files and sends no requests to an agent.{p_end}
+
+{p 8 8 2}{cmd:findfile doai_practice.do}{p_end}
+{p 8 8 2}{cmd:do "`r(fn)'"}{p_end}
+
+{pstd}
+Six cars cost at least 10,000. Two prices are unknown, so the share
+among the ten priced cars is 60%. The weighted example uses eight
+listings after excluding an additional zero and a missing weight.
+Change the cutoff to 13000 in a copy and run the whole file again.
+Expect three of ten. Keep the frame setup and closing lines together.{p_end}
+
+{pstd}{bf:14. Trace a calculation across two files}{p_end}
+
+{pstd}
+Make a folder called {cmd:scripts}. Save the next two lines in
+{cmd:scripts/prepare.do} and the third in {cmd:scripts/report.do}.
+Only the text is needed. Leave the scripts unrun.{p_end}
+
+{p 8 8 2}{cmd:bysort shop: egen double base = total(weight)}{p_end}
+{p 8 8 2}{cmd:gen double share = weight / base}{p_end}
+
+{p 8 8 2}{cmd:collapse (p50) price [pw=share], by(shop)}{p_end}
+
+{pstd}
+From the parent folder, compare the two scans.{p_end}
+
+{p 8 8 2}{cmd:doai scan using "scripts", quick}{p_end}
+{p 8 8 2}{cmd:doai scan using "scripts", saving("project.csv")}{p_end}
+
+{pstd}
+The second scan connects the files. Look for {cmd:MEDWEIGHT} in
+{cmd:project.csv}. Rescaling can move a halfway tie through rounding,
+even in double precision. Check the median using the original
+{cmd:weight} on the same sample when the factor is constant by shop.
+Changing {cmd:pw=share} to {cmd:pw=weight} removes this warning.{p_end}
+
+{pstd}{bf:15. Supply units and categories}{p_end}
+
+{pstd}
+Save the next two lines in {cmd:scripts/cost.do}. The discount
+is recorded as 15 for 15 percent.{p_end}
+
+{p 8 8 2}{cmd:gen result = discount}{p_end}
+{p 8 8 2}{cmd:replace result = refund / price if missing(result)}{p_end}
+
+{pstd}
+Save the next two lines as plain UTF-8 text in {cmd:units.csv}
+beside the {cmd:scripts} folder, then run the scan in Stata.{p_end}
+
+{p 8 8 2}{cmd:variable,unit,label}{p_end}
+{p 8 8 2}{cmd:discount,percent,Advertised discount}{p_end}
+
+{p 8 8 2}{cmd:doai scan using "scripts", dictionary("units.csv")}{p_end}
+
+{pstd}
+Look for {cmd:PCTFALL}. A 15-unit refund on a 100-unit price produces
+0.15. To express that result as 15, use the following in the file.{p_end}
+
+{p 8 12 2}{cmd:replace result = 100 * refund / price if missing(result) & price > 0 & !missing(price, refund)}{p_end}
+
+{pstd}
+Optional dictionary columns
+are {cmd:source} (input filename), {cmd:value} (numeric code),
+{cmd:category} (code label) and {cmd:frequency} (unweighted count).
+Use one row per category. An empty frequency means unknown.
+Only enter 0 when you know that no cases had this code.{p_end}
+
+{pstd}{bf:16. Verify a manifest from a data provider}{p_end}
+
+{pstd}
+Suppose {cmd:checksums.csv} has a {cmd:path} column containing
+{cmd:inputs/prices.dta} and a {cmd:sha256} column containing the
+provider's 64 hexadecimal characters. Work in the folder containing
+{cmd:inputs} and {cmd:scripts}. Run the scan as a single command.{p_end}
+
+{p 8 12 2}{cmd:doai scan using "scripts", manifest("checksums.csv") root(".") saving("verified.csv")}{p_end}
+{p 8 8 2}{cmd:return list}{p_end}
+
+{pstd}
+A {cmd:HASH} finding points to the manifest row. Compare versions
+before changing a file. Check {cmd:r(absent)} separately. A file can
+be distributed separately or created only after the scripts run.
+You can add {cmd:dictionary("units.csv")} to this command.{p_end}
+
+{pstd}
+Check the expected file count too. For example, if 14 listed files
+are present, 13 match and 2 others are absent, expect
+{cmd:r(hashed) = 14}, {cmd:r(mismatches) = 1} and {cmd:r(absent) = 2}.
+The changed file is already part of the 14 reads.{p_end}
+
 {marker install}{...}
 
 {title:Install, update or remove}
@@ -374,7 +472,9 @@ To remove a net-managed copy, close DoAI and type
 [{cmd:,} {opt portable}]{p_end}
 
 {p 8 12 2}{cmd:doai scan using} {it:folder_or_file}
-[{cmd:,} {opt saving(filename.csv)}]{p_end}
+[{cmd:,} {opt saving(filename.csv)} {opt quick}
+{opt manifest(filename.csv)} {opt root(folder)}
+{opt dictionary(path)}]{p_end}
 
 {p 8 12 2}{cmd:doai status} [{cmd:using} {it:filename}]
 [{cmd:,} {opt portable}]{p_end}
@@ -397,9 +497,11 @@ dock sits in DoAI's own window.{p_end}
 
 {pstd}
 {cmd:doai check} prints findings in Results. {cmd:doai scan} reads
-one saved script or a tree of folders, checking each file separately.
+saved scripts and compares related calculations across files.
 It ignores other extensions, symbolic links and version control
-folders. It does not follow calls to other scripts. {cmd:doai status}
+folders. Simple calls to scripts in the scan can indicate their
+order. It never runs those calls or follows them outside the folder.
+{cmd:doai audit} is a synonym for {cmd:doai scan}. {cmd:doai status}
 reports the editor state, command counts and available clients.
 {cmd:doai stop} requests closure for this Stata session. Save any
 unsaved portable draft first. Close History with its window button.{p_end}
@@ -423,6 +525,28 @@ the current unsaved draft, omit {cmd:using}.{p_end}
 from {cmd:scan}. Use an existing parent folder. Each finding has a
 one-based line and column. Skipped files have a separate row.
 Files without findings have no row.{p_end}
+
+{phang}
+{opt quick} keeps independent file checks and skips project checks.
+Omit this option when supplying a manifest or dictionary.{p_end}
+
+{phang}
+{opt manifest(filename.csv)} compares SHA-256 digests of listed
+files locally. Only use trusted manifests. It reads file bytes
+without loading the data into Stata. See example 16.{p_end}
+
+{phang}
+{opt root(folder)} sets the base folder for relative paths in
+{cmd:manifest()}. It defaults to the scanned folder or the parent
+of a scanned file. Use {cmd:root(".")} for Stata's working folder.
+Absolute paths, parent steps and links are rejected in the list.{p_end}
+
+{phang}
+{opt dictionary(path)} adds local metadata from a CSV, a NADA JSON
+export with a variables array or a dedicated folder with up to 32
+such files. See example 15. Use UTF-8 and keep each file within
+12 MB and the combined size within 48 MB. Match the data version
+and check the units and population. No data are downloaded.{p_end}
 
 {phang}
 {opt portable} selects the separate DoAI editor. It is automatic
@@ -452,9 +576,10 @@ Local checks use the entire document, even with a selection.
 They cover common assignment, comparison, loop and display errors,
 missing delimiters, unclosed blocks, misspellings, missing-value risks
 and some merge problems. DoAI can flag overlapping recodes, repeated
-tests, likely encoding problems, long labels and calculations with
-inconsistent units. Saved-file checks also look for matching helper
-commands beside the file and under its {cmd:ado} subfolder.
+tests, likely encoding problems, long labels, cleanup order and
+calculations with inconsistent units. Saved-file checks also look
+for matching helper commands beside the file and under its
+{cmd:ado} subfolder.
 Structured option tables from installed help
 can suggest spellings. These tables can omit valid options.
 Use {cmd:help} for the command to verify a warning.{p_end}
@@ -567,6 +692,22 @@ Results prints up to 150 findings. The panel can show more.{p_end}
 writing the optional CSV. The summary lists up to 70 entries.
 Use {help doai##scan:saving()} for the complete report.{p_end}
 
+{pstd}
+{cmd:r(project)} counts additional project and metadata findings,
+already included in the totals. Results shows up to 25 of them.
+{cmd:r(variables)} counts distinct dictionary variable names.
+{cmd:r(hashed)} counts successful file reads. {cmd:r(mismatches)}
+is the subset that differed. {cmd:r(absent)} counts missing files.
+{cmd:r(unverified)} counts invalid, duplicate or unreadable entries.
+These counters are zero when the corresponding option is absent.{p_end}
+
+{pstd}
+A warning is a reason to investigate. Related variable names can
+refer to unrelated quantities. Narrow the folder to one workflow
+and verify the order, samples and actual data. Dynamic macros,
+branches and custom programs can change the result. A clean report
+cannot establish that every calculation is correct.{p_end}
+
 {marker trouble}{...}
 {title:Troubleshooting}
 
@@ -591,6 +732,13 @@ your work and reopen Stata at a convenient time.{p_end}
 {pstd}
 {bf:AI is unavailable.} Use {cmd:doai status} and verify the client
 sign-in. Local predictions and syntax checks work independently.{p_end}
+
+{pstd}
+{bf:More project warnings than expected.} Run the same scan with
+{cmd:quick} and no metadata. If the extra warnings come from
+unrelated projects with overlapping names, scan each separately.
+If a dictionary count looks wrong, check the input filename and
+whether the source variable was recoded earlier.{p_end}
 
 {marker author}{...}
 {title:Author}
