@@ -1,6 +1,6 @@
 # DoAI for Stata
 
-**Java edition · 1.0.0 beta 6**
+**Java edition · 1.0.0 beta 7**
 
 DoAI checks a Stata do-file while you type. It marks likely problems on their lines, suggests a next command and lets you ask a signed-in coding agent for help. You can check a whole folder locally without opening an editor or running the scripts.
 
@@ -56,6 +56,21 @@ forvalues x = 1/3 {
 ```
 
 Use `foreach x in 1 4 8 {` instead when the values form an explicit list. See `h doai##loop` for both examples.
+
+## Did I type that command twice?
+
+Open a blank do-file with DoAI running. Type these examples and look at **Checks** without running the lines.
+
+| What you type | What DoAI marks | What to check |
+| --- | --- | --- |
+| `br br` | The second `br` in amber | Use `br` to browse everything. Keep both words if `br` names a variable. |
+| `gen gen x = 1` | The second `gen` in red | Use `gen x = 1`. The different command `gen gen = 1` creates a variable named `gen` and is valid. |
+| `summ summ price` | The second `summ` in amber | Use `summ price` if you meant to summarize price alone. |
+| `reg reg price mpg` | The second `reg` in amber | Use `reg price mpg` if price is the outcome. |
+| `sumarize price` | The misspelled command | DoAI suggests `summarize`. |
+| `zzq` or `zzqnofind` | Each unrecognized command name | Check `which zzq` or `which zzqnofind` in Stata. A custom command can be missing from DoAI’s index. |
+
+The editor gives you a moment to finish the current word. Try adding `gen br = 1` above `br br`. The second word now refers to a variable that DoAI can see, and the warning disappears. Two `br` commands on separate lines are separate statements. The checker does not inspect the dataset in memory or run code. Names found only in the community index get a package note. See `h doai##commands` for the walkthrough.
 
 ## Work with existing files
 

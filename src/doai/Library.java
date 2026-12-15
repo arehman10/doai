@@ -17,9 +17,9 @@ final class Library {
     static final Map<String,String> ABBR=new HashMap<>(),HINTS=new HashMap<>();
     static {
         for(String word:List.of("generate","forvalues","regress","summarize","tabulate","display","describe",
-                                "browse","capture","quietly","noisily","local","global","label","levelsof","bysort","duplicates")){
+                                "browse","capture","quietly","noisily","local","global","label","levelsof","bysort","duplicates","program")){
             int min=word.equals("generate")||word.equals("describe")?1:word.equals("forvalues")?4:
-                    Set.of("summarize","tabulate","display","global","browse").contains(word)?2:3;
+                    Set.of("summarize","tabulate","display","global","browse","program").contains(word)?2:3;
             for(int n=min;n<word.length();n++)ABBR.put(word.substring(0,n),word);
         }
         COMMON.addAll(ABBR.keySet());

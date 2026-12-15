@@ -1,4 +1,4 @@
-*! version 1.0.0 beta 6   15dec2026   Attique Ur Rehman
+*! version 1.0.0 beta 7   15dec2026   Attique Ur Rehman
 program define doai, rclass
     version 17
     // Default to a live connection to the current Do-file Editor.

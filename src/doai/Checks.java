@@ -10,10 +10,11 @@ import static doai.Library.lower;
 final class Checks {
     private static Pattern rx(String r){return Pattern.compile(r,Pattern.CASE_INSENSITIVE);}
     private static final String NAME="[a-z_]\\w*",TYPE="(?:(?:str(?:\\d+|L)|double|long|float|int|byte)\\s+)?";
-    private static final Pattern PREFIX=rx("(?:(?:cap(?:ture)?|qui(?:etly)?|noi(?:sily)?)(?:\\s*:\\s*|\\s+)|(?:by(?:sort)?|bys|svy|frame|version|bootstrap|statsby|xi)\\b[^:]*+:\\s*)");
+    static final String SIMPLE_PREFIX="(?:cap(?:t(?:u(?:r(?:e)?)?)?)?|qui(?:e(?:t(?:l(?:y)?)?)?)?|noi(?:s(?:i(?:l(?:y)?)?)?)?)";
+    private static final Pattern PREFIX=rx("(?:"+SIMPLE_PREFIX+"(?:\\s*+:\\s*+|\\s++)|(?:by(?:s(?:o(?:r(?:t)?)?)?)?|svy|frame|version|bootstrap|statsby|xi)\\b[^:]*+:\\s*)");
     private static final Pattern DELIMIT=rx("#\\s*del(?:i(?:m(?:i(?:t)?)?)?)?\\s*(;|cr)\\s*(?://.*)?");
     private static final Pattern VERSION=rx("^version\\s+([0-9]{1,2})(?:\\.\\d+)?(?:\\s*,\\s*(?:born|user))?\\s*$");
-    private static final Pattern FOREIGN=rx("^(?:(?:cap(?:ture)?|qui(?:etly)?|noi(?:sily)?)\\s+)*(?:(?:mata|python|java)\\s*:?\\s*;?\\s*(?://.*)?$|inp(?:u(?:t)?)?\\b)");
+    private static final Pattern FOREIGN=rx("^(?:"+SIMPLE_PREFIX+"(?:\\s*+:\\s*+|\\s++))*+(?:(?:mata|python|java)\\s*:?\\s*;?\\s*(?://.*)?$|inp(?:u(?:t)?)?\\b)");
     private static final Pattern OTHER=rx("^(?:mata|python|java)\\s*:");
     private static final Pattern END=rx("\\s*end\\s*;?\\s*(?://.*)?");
     private static final Pattern WORD=rx("^("+NAME+")(?=\\s|$|[:;,])");
@@ -26,7 +27,8 @@ final class Checks {
     private static final Pattern CONTROL=rx("^(?:frame|foreach|forv(?:a(?:l(?:u(?:e(?:s)?)?)?)?)?|while|if|else|cap(?:ture)?|qui(?:etly)?|noi(?:sily)?)\\b");
     private static final Pattern CONDITION=rx("\\b(?:if|while|assert)\\s+");
     private static final Pattern RENAME=rx("rename\\s+("+NAME+")\\s+("+NAME+")");
-    private static final Pattern PROGRAM=rx("^program\\s+(?:def(?:ine)?\\s+)?("+NAME+")");
+    private static final Pattern PROGRAM=rx("^\\w+\\s+(?:def(?:i(?:n(?:e)?)?)?\\s+)?("+NAME+")");
+    private static final Pattern PROGRAM_DROP=rx("^\\w+\\s+dro(?:p)?\\s+("+NAME+")\\s*$");
     private static final Pattern CLEAR=rx("(?<!\\S)(clear[a-z_]\\w*)\\b");
     private static final Pattern OPERATOR=Pattern.compile("(?<![=!~<>])===(?!=)|=>|=<");
     private static final Pattern END_OP=rx("(?:==|!=|>=|<=|~=|>|<|&|\\|)\\s*$");
@@ -62,7 +64,9 @@ final class Checks {
     private final Logic logic;
     private final LocalFlow order;
     private Project.Reader project;
-    private final Set<String> noted=new HashSet<>();
+    private final Set<String> packageNotes=new HashSet<>();
+    private final CommandChecks commands=new CommandChecks();
+    private final Map<Finding,String> forward=new IdentityHashMap<>();
     private final List<Finding> out=new ArrayList<>();
     private final ArrayDeque<Integer> blocks=new ArrayDeque<>(),comments=new ArrayDeque<>();
     private final Set<String> programs=new HashSet<>();
@@ -78,15 +82,21 @@ final class Checks {
     private static final class Parsed {
         final String command,name,body,variable;
         final int skip,varOffset;
-        final boolean cap,macro,shallow,cacheable,linear,flow;
+        final boolean macro,shallow,cacheable,linear,flow;
+        final CommandChecks.Repeat prefix,repeat;
         List<Finding> relative;
         Parsed(String key){
             Matcher pre=PREFIX.matcher(key);int off=0;
-            while(off<key.length()&&pre.region(off,key.length()).lookingAt())off=pre.end();
-            skip=off;cap=off!=0&&lower(key.substring(0,off)).contains("cap");
+            CommandChecks.Repeat duplicate=null;
+            while(off<key.length()&&pre.region(off,key.length()).lookingAt()){
+                if(duplicate==null)duplicate=CommandChecks.prefix(key,off);
+                off=pre.end();
+            }
+            skip=off;prefix=duplicate;
             body=off==0?key:key.substring(off);
             Matcher word=WORD.matcher(body);name=word.find()?lower(word.group(1)):"";
             command=Library.command(name);
+            repeat=CommandChecks.repeat(body,name,command);
             macro=body.indexOf('`')>=0||body.indexOf('$')>=0;
             shallow=NO_CHECK.matcher(body).find();
             linear=LINEAR.contains(command);flow=FLOW.contains(command);
@@ -125,7 +135,7 @@ final class Checks {
         if(a==b&&a>doc.lineStart(n))a--;
         out.add(new Finding(n,a,b,level,code,title,detail,fix));
     }
-    private void err(int a,int b,String code,String title,String detail,String fix){add(a,b,ERROR,code,title,detail,fix);}
+    void err(int a,int b,String code,String title,String detail,String fix){add(a,b,ERROR,code,title,detail,fix);}
     void warn(int a,int b,String code,String title,String detail,String fix){add(a,b,WARNING,code,title,detail,fix);}
     void note(int a,int b,String code,String title,String detail,String fix){add(a,b,NOTE,code,title,detail,fix);}
     private List<Finding> run(){
@@ -145,6 +155,9 @@ final class Checks {
         }
         for(int a:blocks)err(a,a+1,"OPEN","Missing closing brace","Close this block on its own line.","}");
         if(program>=0)warn(program,program+7,"END","Check the program definition","No matching end statement was found.","end");
+        // An ado program can call a helper defined after its own end.
+        // Only remove provisional findings within such program bodies.
+        if(!forward.isEmpty())out.removeIf(f->forward.containsKey(f)&&programs.contains(forward.get(f)));
         out.sort(Finding.ORDER);
         return List.copyOf(out);
     }
@@ -168,6 +181,7 @@ final class Checks {
                 Matcher d=DELIMIT.matcher(trimmed);if(d.matches()){semi=d.group(1).equals(";");return;}
             }
             if(FOREIGN.matcher(trimmed).find()){
+                commands.input(trimmed);
                 foreign=true;note(pos,pos+trimmed.length(),"LANG","Embedded block skipped","Input data and code in other languages are outside the Stata checks.","");return;
             }
             if(OTHER.matcher(trimmed).find())return;
@@ -240,15 +254,19 @@ final class Checks {
             syntax=new Parsed(key);
             if(memo&&cache.size()<24000)cache.put(key,syntax);
         }
+        int start=pos;
+        commands.report(this,doc,syntax.prefix,pos,start,key);
         pos+=syntax.skip;
         String s=syntax.body;if(s.isEmpty())return;
-        boolean prefixed=syntax.skip!=0,cap=syntax.cap,macro=syntax.macro;
+        boolean prefixed=syntax.skip!=0,macro=syntax.macro;
         String name=syntax.name,cmd=syntax.command;
         if(cmd.equals("version")){
             Matcher v=VERSION.matcher(s);if(v.matches())legacy=Integer.parseInt(v.group(1))<8;
         }
         boolean otherFrame=prefixed&&lower(key.substring(0,syntax.skip)).contains("frame ");
         if(otherFrame||cmd.equals("frame"))resetFrame();
+        commands.report(this,doc,syntax.repeat,pos,start,key);
+        if(!otherFrame)commands.observe(cmd,s,syntax.variable);
         logic.context(pos,s,cmd,macro);
         if(!otherFrame){
             order.visit(pos,s,cmd,project);
@@ -262,19 +280,28 @@ final class Checks {
             preserve=doc.line(pos);
         }else if(cmd.equals("restore")&&!s.matches("(?i).*,\\s*preserve\\b.*"))preserve=-1;
         if(cmd.equals("program")){
-            Matcher m=PROGRAM.matcher(s);if(m.find()&&!Set.of("dir","drop","list","define","def","properties","classutil").contains(lower(m.group(1)))){
+            Matcher drop=PROGRAM_DROP.matcher(s),m=PROGRAM.matcher(s);
+            if(drop.matches()){
+                String removed=lower(drop.group(1));
+                if(removed.equals("_all"))programs.clear();else programs.remove(removed);
+            }else if(m.find()&&!Set.of("dir","drop","dro","list","define","def","properties","classutil").contains(lower(m.group(1)))){
                 programs.add(lower(m.group(1)));outerLegacy=legacy;program=pos;
             }
         }
         if(cmd.equals("end")){if(program>=0)legacy=outerLegacy;program=-1;}
-        if(!name.isEmpty()&&!db.all.contains(name)&&!programs.contains(name)&&!logic.supplied(name)&&noted.add(name)){
-            if(db.community.containsKey(name))note(pos,pos+name.length(),"SSC","Check the package for "+name,
-                    "The community index lists "+db.community.get(name)+". The local folders have no matching command. Check for a custom path.","which "+name);
-            else if(!cap&&name.length()>2){
+        if(!name.isEmpty()&&!db.all.contains(name)&&!programs.contains(name)&&!logic.supplied(name)){
+            int before=out.size();
+            String spelling=s.substring(0,name.length());
+            if(db.community.containsKey(name)){
+                if(packageNotes.add(name))note(pos,pos+name.length(),"SSC","Check the package for "+spelling,
+                    "The community index lists "+db.community.get(name)+". The local folders have no matching command. Check for a custom path.","which "+spelling);
+            }else{
                 String suggestion=db.typo(name);
-                if(!suggestion.isEmpty())warn(pos,pos+name.length(),"TYPO","Did you mean "+suggestion+"?","No match for "+name+" in the local or community index. Check its spelling.",suggestion);
-                else if(name.length()>3&&!name.startsWith("_"))note(pos,pos+name.length(),"UNKNOWN","Unrecognized command "+name,"Check the command name, any custom program, and continuation markers.","which "+name);
+                if(!suggestion.isEmpty())warn(pos,pos+name.length(),"TYPO","Did you mean "+suggestion+"?","No match for "+spelling+" in the local or community index. Check its spelling.",suggestion);
+                else warn(pos,pos+name.length(),"UNKNOWN","Unrecognized command "+spelling,
+                    "DoAI could not find this name. Run which "+spelling+" in Stata to check for a custom command, or check the spelling and line continuations.","which "+spelling);
             }
+            if(program>=0&&out.size()>before)forward.put(out.get(before),name);
         }
         if(macro){
             int at=s.indexOf('`');
@@ -339,10 +366,10 @@ final class Checks {
                 assignment=true;
                 if(m.group(3).equals("=="))err(pos+m.start(3),pos+m.end(3),"ASSIGN","Use = for assignment","Assign a value using one equal sign.","=");
                 if(m.group(4).isBlank())err(pos+m.start(3),pos+s.length(),"EXPR","Expression missing","Supply an expression after = or use /// to continue.","");
-            }else if(!cmd.equals("scalar")&&!macro&&s.indexOf('=')<0&&MISSING_EQ.matcher(s).matches())
+            }else if(syntax.repeat==null&&!cmd.equals("scalar")&&!macro&&s.indexOf('=')<0&&MISSING_EQ.matcher(s).matches())
                 warn(pos,pos+name.length(),"GEN","Check the assignment","Supply a variable name followed by = and an expression.","");
         }
-        if(cmd.equals("foreach")||cmd.equals("forvalues"))loop(s,cmd,pos,macro);
+        if(syntax.repeat==null&&(cmd.equals("foreach")||cmd.equals("forvalues")))loop(s,cmd,pos,macro);
         if(cmd.equals("merge")){
             Matcher m=MERGE.matcher(s);boolean using=USING.matcher(s).find();
             if(m.find()){
@@ -384,7 +411,7 @@ final class Checks {
         }
     }
     private void resetFrame(){
-        logic.resetFrame();order.clear();
+        logic.resetFrame();order.clear();commands.reset();
         if(project!=null)project.boundary();
     }
     private void delimiters(String s,int pos,boolean prefixed){

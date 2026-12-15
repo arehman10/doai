@@ -1,6 +1,7 @@
 {smcl}
 {viewerjumpto "Quick start" "doai##start"}{...}
 {viewerjumpto "Worked examples" "doai##examples"}{...}
+{viewerjumpto "Repeated and unknown commands" "doai##commands"}{...}
 {viewerjumpto "Loop example" "doai##loop"}{...}
 {viewerjumpto "Scan a folder" "doai##scan"}{...}
 {viewerjumpto "Installation" "doai##install"}{...}
@@ -21,6 +22,7 @@
 
 {pstd}
 {help doai##examples:Examples} | {help doai##loop:Fix a loop} |
+{help doai##commands:Command names} |
 {help doai##scan:Scan a folder} | {help doai##install:Install} | {help doai##syntax:Syntax} |
 {help doai##privacy:AI and privacy} | {help doai##trouble:Help}{p_end}
 
@@ -145,10 +147,46 @@ In the portable editor, a watched file is read-only. Click
 {bf:Edit copy} to work on a draft, then {bf:Save copy} and choose a
 new filename. Edits in Stata appear in the watcher only after a save.{p_end}
 
-{pstd}{bf:5. Check a spelling suggestion against local help}{p_end}
+{marker commands}{...}
+{pstd}{bf:5. Catch a repeated command or a spelling mistake}{p_end}
 
 {pstd}
-Type {cmd:summarize price, detial} in a draft. With the standard
+Open a blank Do-file Editor tab with DoAI running. Type these
+lines and leave them in the editor. You can check them without
+running the code or loading any data.{p_end}
+
+{p 8 8 2}{cmd:br br}{p_end}
+{p 8 8 2}{cmd:gen gen x = 1}{p_end}
+{p 8 8 2}{cmd:summ summ price}{p_end}
+{p 8 8 2}{cmd:reg reg price mpg}{p_end}
+{p 8 8 2}{cmd:sumarize price}{p_end}
+{p 8 8 2}{cmd:zzqnofind price}{p_end}
+
+{pstd}
+DoAI marks the second {cmd:gen} in red. Remove it to get
+{cmd:gen x = 1}. The other repeated words are amber because
+{cmd:br}, {cmd:summ} and {cmd:reg} could be variable names.
+If you meant to browse all observations, use {cmd:br} alone.
+Now try typing {cmd:gen br = 1} above {cmd:br br}. DoAI recognizes
+the new variable and removes that warning. Two {cmd:br} commands on
+separate lines are also fine.{p_end}
+
+{pstd}
+For {cmd:sumarize}, DoAI suggests {cmd:summarize}. If a name such
+as {cmd:zzqnofind} is missing from the index, DoAI underlines each
+occurrence in command position. Short names count too. Try
+{cmd:which zzqnofind} in the Command window to check whether Stata
+can find it. A custom command may be available to Stata even if
+DoAI cannot find it. A known community command without a local
+match gets a package note in Checks.{p_end}
+
+{pstd}
+The editor briefly waits for you to finish typing a name. Use
+{cmd:doai check} for an immediate report. These checks run locally.
+DoAI never deletes a repeated word or runs a suggested command.{p_end}
+
+{pstd}
+For an option typo, type {cmd:summarize price, detial} in a draft. With the standard
 {helpb summarize} help installed, DoAI suggests {cmd:detail}.
 Compare the documented options in {cmd:doai library}. The corrected
 line is{p_end}

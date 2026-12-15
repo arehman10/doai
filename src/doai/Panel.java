@@ -46,7 +46,8 @@ final class Panel {
     private String beforeStrip="auto",pending="",selected="codex";
     private Library lastLib;
     private Document last;
-    private List<Finding> local=List.of(),merged=List.of();
+    private List<Finding> local=List.of(),merged=List.of(),afterTyping;
+    private long revealAt;
     private Agent.Answer included;
     private double latency;
     private long refreshed,editedAt,nextIndex;
@@ -184,6 +185,25 @@ final class Panel {
         List<Finding> all=new ArrayList<>(local);all.addAll(a.findings);all.sort(Finding.ORDER);
         return List.copyOf(all);
     }
+    // Hold only the command token still being typed. A saved file, an
+    // explicit check and the rest of the current document remain immediate.
+    static List<Finding> whileTyping(Document d,List<Finding> all){
+        if(!d.editable||!d.simple||d.start!=d.end||d.end<=0||all.isEmpty())return all;
+        int row=d.line(d.end),lo=0,hi=all.size();
+        while(lo<hi){
+            int mid=(lo+hi)>>>1;
+            if(all.get(mid).line<row)lo=mid+1;else hi=mid;
+        }
+        for(int i=lo;i<all.size();i++){
+            Finding f=all.get(i);
+            if(f.line!=row)break;
+            if(f.end!=d.end||!(f.code.equals("UNKNOWN")||f.code.equals("TYPO")||
+               f.code.equals("SSC")||f.code.equals("REPEAT")&&f.level==Finding.Level.WARNING))continue;
+            List<Finding> copy=new ArrayList<>(all);
+            copy.remove(i);return List.copyOf(copy);
+        }
+        return all;
+    }
     private void poll(){
         if(closed)return;
         long generation=revision;int delay=portable?350:68;
@@ -200,6 +220,7 @@ final class Panel {
             if(closed||paused)return;
             boolean changed=lastLib!=lib||!d.same(last);
             boolean cursor=changed||!d.sameCursor(last);
+            boolean ready=!changed&&afterTyping!=null&&(cursor||System.nanoTime()-revealAt>=0);
             if(changed)editedAt=System.currentTimeMillis();
             if(changed){
                 long start=System.nanoTime();
@@ -210,12 +231,18 @@ final class Panel {
                     last=null;delay=8;return;
                 }
                 if(portable&&!d.same(Main.onUI(this::snapshot))){last=null;delay=8;return;}
-                local=found;lastLib=lib;editedAt=System.currentTimeMillis();
+                boolean typing=last!=null&&d.id.equals(last.id)&&!d.text.equals(last.text);
+                local=typing?whileTyping(d,found):found;
+                afterTyping=local==found?null:found;
+                if(afterTyping!=null)revealAt=System.nanoTime()+TimeUnit.MILLISECONDS.toNanos(300);
+                lastLib=lib;editedAt=System.currentTimeMillis();
+            }else if(ready){
+                local=afterTyping;afterTyping=null;
             }
             Agent.Answer a=answer;
             if(a!=null&&!a.query.stillValid(d))a=null;
             boolean reviewed=included!=a;
-            if(changed||reviewed){merged=combine(local,a);included=a;}
+            if(changed||reviewed||ready){merged=combine(local,a);included=a;}
             State previous=state;
             boolean publish=cursor||reviewed||previous==null||!issue.isEmpty()||previous.rows!=merged||generation!=shown;
             String suggestion=publish?(a!=null&&a.query.doc.sameCursor(d)&&!a.completion.isEmpty()?a.completion:Predict.get(lib,d)):previous.guess;
@@ -250,7 +277,7 @@ final class Panel {
             // Typing or moving the cursor is a better activity signal than system focus
             // during screenshots, input-method popups and remote desktop sessions.
             boolean recent=System.currentTimeMillis()-editedAt<2100;
-            delay=path!=null?380:portable?420:changed||cursor||recent?22:active?37:88;
+            delay=afterTyping!=null?28:path!=null?380:portable?420:changed||cursor||recent?22:active?37:88;
         }catch(Throwable ex){
             if(closed)return;
             String msg=Main.message(ex);

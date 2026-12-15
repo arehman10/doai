@@ -273,7 +273,7 @@ public final class Tests {
             Files.writeString(demo,"{synopt:{opt d:etail}}more{p_end}\n{synopt:{opt mean:only}}mean{p_end}");
             Files.writeString(reg,"{synopt:{opt vce(vcetype)}}variance{p_end}");
             db=new Library(List.of(root),"17");
-            placement();core();logic(root);tutorial();batch(root);ProjectTests.run(root);AgentTests.run(root);ReplyTests.run();
+            placement();core();logic(root);CommandTests.run(root);tutorial();batch(root);ProjectTests.run(root);AgentTests.run(root);ReplyTests.run();
             if(List.of(args).contains("history"))AgentTests.history(root);
             if(List.of(args).contains("bench")){
                 bench(db,1000,false);bench(db,10000,false);bench(db,10000,true);
