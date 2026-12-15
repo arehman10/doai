@@ -204,6 +204,9 @@ public final class Tests {
             expect(in!=null,"Tutorial is included in the JAR");
             String tutorial=new String(in.readAllBytes(),StandardCharsets.UTF_8).replace("\r\n","\n");
             equal(tutorial,Files.readString(Path.of("files","doai_practice.do")).replace("\r\n","\n"));
+            expect(tutorial.lines().noneMatch(s->s.stripLeading().matches("(?i)frames?\\b.*")),"Tutorial does not require frames");
+            expect(tutorial.contains("\npreserve\nclear\nset obs 12\n"),"Preserve before replacing data");
+            expect(tutorial.indexOf("\nrestore\n")>tutorial.indexOf("Checks passed for"),"Restore after the last computed result");
             var rows=result(tutorial);
             equal(rows.size(),2);equal(rows.get(0).line,8);equal(rows.get(1).line,10);
             int cursor=tutorial.indexOf("    \n    count")+4;
@@ -212,8 +215,8 @@ public final class Tests {
             String fixed=tutorial.replace("price >= 10000\n","price >= 10000 if !missing(price)\n")
                 .replace("count if expensive = 1","count if expensive == 1");
             check(fixed);
-            String switched=tutorial.replace("    replace days = .d if days == -7\n    replace days = .  if days < 0",
-                "    replace days = .  if days < 0\n    replace days = .d if days == -7");
+            String switched=tutorial.replace("replace days = .d if days == -7\nreplace days = .  if days < 0",
+                "replace days = .  if days < 0\nreplace days = .d if days == -7");
             expect(result(switched).stream().anyMatch(f->f.code.equals("CODEORDER")),"Order exercise");
         }
     }
@@ -270,7 +273,7 @@ public final class Tests {
             Files.writeString(demo,"{synopt:{opt d:etail}}more{p_end}\n{synopt:{opt mean:only}}mean{p_end}");
             Files.writeString(reg,"{synopt:{opt vce(vcetype)}}variance{p_end}");
             db=new Library(List.of(root),"17");
-            placement();core();logic(root);tutorial();batch(root);ProjectTests.run(root);AgentTests.run(root);
+            placement();core();logic(root);tutorial();batch(root);ProjectTests.run(root);AgentTests.run(root);ReplyTests.run();
             if(List.of(args).contains("history"))AgentTests.history(root);
             if(List.of(args).contains("bench")){
                 bench(db,1000,false);bench(db,10000,false);bench(db,10000,true);

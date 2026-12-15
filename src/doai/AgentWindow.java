@@ -15,9 +15,10 @@ final class AgentWindow {
     final JFrame frame=window("Coding agent",674,720);
     final JComboBox<String> provider=new JComboBox<>(new String[]{"Codex","Claude"});
     final JComboBox<String> model=new JComboBox<>(new String[]{DEFAULT});
-    final JButton preview,send,stop,copy,reset,automatic;
+    final JButton preview,send,stop,reset,automatic;
+    final ReplyView replies;
     final JCheckBox whole=new JCheckBox("Include whole file",false);
-    final JTextArea question=text("",true,false),dialog=text("",false,false),snippet=text("",false,true),prompt=text("",false,true);
+    final JTextArea question=text("",true,false),prompt=text("",false,true);
     final JLabel source=label("Waiting for the editor",12,SLATE,false),status=label("Nothing sent",12,SLATE,false),
         privacy=label("Review what will be sent. Your plan limits apply.",12,SLATE,false);
     final JTabbedPane tabs=new JTabbedPane();
@@ -31,6 +32,7 @@ final class AgentWindow {
     private String id="";
     AgentWindow(Panel owner,String preferred){
         this.owner=owner;
+        replies=new ReplyView(code->clipboard(code,status));
         frame.setMinimumSize(new Dimension(526,510));
         JPanel root=box(10);root.setBorder(inset(13,16));frame.setContentPane(root);
         JPanel top=box(9);JPanel title=box(3);
@@ -46,14 +48,12 @@ final class AgentWindow {
         JPanel choices=box(5);choices.add(row(4,provider,model),BorderLayout.WEST);choices.add(whole,BorderLayout.EAST);
         top.add(choices,BorderLayout.CENTER);top.add(source,BorderLayout.SOUTH);root.add(top,BorderLayout.NORTH);
         tabs.setFont(font(12,true));tabs.setForeground(TEAL);
-        tabs.addTab("Conversation",scroll(dialog));tabs.addTab("Suggested code",scroll(snippet));tabs.addTab("Outgoing prompt",scroll(prompt));
-        dialog.setFont(font(14,false));prompt.setLineWrap(true);prompt.setWrapStyleWord(true);
+        tabs.addTab("Conversation",replies.conversation);tabs.addTab("Suggested code",replies.suggested);tabs.addTab("Outgoing prompt",scroll(prompt));
+        prompt.setLineWrap(true);prompt.setWrapStyleWord(true);
         JPanel middle=box(4);middle.add(tabs,BorderLayout.CENTER);
-        copy=button("Copy code","Copy the suggested code. Nothing is executed.",()->clipboard(snippet.getText(),status));
-        copy.setEnabled(false);
         automatic=button("Auto off","Review this tab after an idle period",this::automatic);
         automatic.setVisible(owner.nativeTab());
-        JPanel line=box(2);line.add(status,BorderLayout.CENTER);line.add(row(1,automatic,copy),BorderLayout.EAST);
+        JPanel line=box(2);line.add(status,BorderLayout.CENTER);line.add(row(1,automatic),BorderLayout.EAST);
         middle.add(line,BorderLayout.SOUTH);root.add(middle,BorderLayout.CENTER);
         JPanel foot=box(6);
         question.setRows(3);question.getAccessibleContext().setAccessibleName("Question about this code");
@@ -130,8 +130,7 @@ final class AgentWindow {
     void reset(){
         suspend("");turns.clear();owner.answer=null;owner.refresh();prediction=false;
         switching=true;question.setText("");whole.setSelected(false);switching=false;
-        content(snippet,"");copy.setEnabled(false);
-        content(dialog,"Ask for a correction, a next line, or an explanation.\n\nSelect code for a smaller review. Choose Preview to inspect the outgoing prompt. Sending uses the selected signed-in client. DoAI never runs the answer.\n\nExample\nWhy does my loop return r(198)? Show a corrected version.");
+        replies.reset();
         tabs.setSelectedIndex(0);status.setText("Local checks stay on while you wait.");buttons();scope();
     }
     void suspend(String why){
@@ -203,37 +202,26 @@ final class AgentWindow {
                 SwingUtilities.invokeLater(()->{
                     if(running!=cancelled||owner.closed)return;
                     running=null;
-                    if(!automaticTurn){turns.add(a);while(turns.size()>3)turns.remove(0);}
-                    if(valid){owner.answer=a;owner.refresh();}
-                    String suffix=valid?"":"   ·   Earlier version";
-                    if(!automaticTurn||frame.isVisible()){
-                        if(dialog.getText().startsWith("Ask for a correction"))content(dialog,"");
-                        String body=dialog.getText();
-                        if(body.length()>40000)body=body.substring(body.length()-32000);
-                        StringBuilder turn=new StringBuilder();
-                        turn.append(q.question.isBlank()?"Review":q.question).append("\n").append(Provider.title(q.provider)).append("   ·   ").append(a.model).append(suffix)
-                            .append("\n\n").append(a.summary).append("\n");
-                        for(Finding f:a.findings){
-                            turn.append("\nLine ").append(f.line).append("    ").append(f.level.label()).append("    ").append(f.title).append("\n").append(f.detail).append("\n");
-                            if(!f.fix.isBlank())turn.append(f.fix).append("\n");
-                        }
-                        if(!a.code.isBlank())turn.append("\nSuggested code\n").append(a.code).append("\n");
-                        content(dialog,body+(body.isEmpty()?"":"\n\n")+turn);
-                        dialog.setCaretPosition(Math.min(dialog.getDocument().getLength(),body.isEmpty()?0:body.length()+2));
-                        content(snippet,a.code);copy.setEnabled(!a.code.isBlank());tabs.setSelectedIndex(0);
-                        switching=true;if(!automaticTurn)question.setText("");switching=false;prediction=false;
-                    }
-                    setStatus(valid?"Review complete   ·   "+a.model:"Source changed. Reply kept in History.");
-                    buttons();
+                    present(a,valid,automaticTurn);
                 });
             }catch(Exception ex){
                 SwingUtilities.invokeLater(()->{
                     if(running!=cancelled||owner.closed)return;
                     running=null;auto.stop();setStatus(Main.message(ex));buttons();
-                    if(!automaticTurn){dialog.append("\n\n"+Main.message(ex));dialog.setCaretPosition(dialog.getDocument().getLength());}
+                    if(!automaticTurn)replies.failure(Main.message(ex));
                 });
             }
         });
+    }
+    void present(Agent.Answer a,boolean valid,boolean automaticTurn){
+        if(!automaticTurn){turns.add(a);while(turns.size()>3)turns.remove(0);}
+        if(valid){owner.answer=a;owner.refresh();}
+        if(!automaticTurn||frame.isVisible()){
+            replies.answer(a,valid);tabs.setSelectedIndex(0);
+            switching=true;if(!automaticTurn)question.setText("");switching=false;prediction=false;
+        }
+        setStatus(valid?"Review complete   ·   "+a.model:"Source changed. Reply kept in History.");
+        buttons();
     }
     void automatic(){
         if(auto.active()){suspend("Automatic review off");return;}

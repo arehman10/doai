@@ -1,6 +1,6 @@
 # DoAI for Stata
 
-**Java edition · 1.0.0 beta 5**
+**Java edition · 1.0.0 beta 6**
 
 DoAI checks a Stata do-file while you type. It marks likely problems on their lines, suggests a next command and lets you ask a signed-in coding agent for help. You can check a whole folder locally without opening an editor or running the scripts.
 
@@ -38,9 +38,9 @@ For offline installation, extract the source ZIP and pass the full path of the f
 2. Choose line 10 in **Checks**. Change `count if expensive = 1` to `count if expensive == 1`.
 3. On line 8, decide what missing price means. To leave the flag missing when the price is unknown, use `generate byte expensive = price >= 10000 if !missing(price)`.
 4. Put the cursor on the blank line above `count`. Choose **Insert** to accept the next-line suggestion or keep typing. Use Undo to remove an insertion.
-5. Run the whole practice file. Stata skips the puzzle and builds 12 car listings in a temporary frame. Six of the ten priced cars cost at least 10,000. Try a cutoff of 13,000 in a copy to get three of ten. The ten sections also cover grouped summaries, loops, percentages, special responses, weighted samples, panel layouts and project checks.
+5. Run the whole practice file. Stata skips the puzzle, preserves your data, builds 12 car listings and restores your data after section 8. Six of the ten priced cars cost at least 10,000. Try a cutoff of 13,000 in a copy to get three of ten. The ten sections also cover grouped summaries, loops, percentages, special responses, weighted samples, panel layouts and project checks.
 
-You can run the worked examples directly from Stata. They leave your active data in their own frame.
+You can run the worked examples directly from Stata. Run the entire file so `preserve` runs before `clear` and `restore` brings your data back.
 
 ```stata
 findfile doai_practice.do
@@ -76,6 +76,8 @@ Use `foreach x in 1 4 8 {` instead when the values form an explicit list. See `h
 | `doai menu` | Adds shortcuts to Stata’s User menu for this session. |
 | `doai history`, `doai status` | Opens past requests or reports runtime, index and client information. |
 | `doai stop` | Closes panels. An unsaved portable draft stays open until you save or close it. |
+
+In **Conversation**, read the explanation and check the highlighted line in the editor. Each Stata example has its own **Copy** button. It copies the code with indentation, without the heading or explanation. **Suggested code** gives the main example more room. A reply never runs on its own. Review the code before pasting or running it.
 
 To open DoAI when a shared do-file runs, these optional lines let a colleague continue if DoAI is absent.
 

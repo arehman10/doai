@@ -166,7 +166,7 @@ final class Agent {
         if(raw.startsWith("```")&&raw.endsWith("```")&&raw.contains("\n"))raw=raw.substring(raw.indexOf('\n')+1,raw.length()-3).strip();
         try{
             Map<String,Object> data=object(raw);
-            String summary=field(data,"summary",32000).strip(),code=data.containsKey("code")?field(data,"code",100000).strip():"";
+            String summary=field(data,"summary",32000).strip(),code=data.containsKey("code")?StataCode.clean(field(data,"code",100000)):"";
             String completion=Predict.safe(q.doc,field(data,"completion",5000));
             List<Finding> rows=new ArrayList<>();
             if(!(data.get("findings") instanceof List)||list(data.get("findings")).size()>500)throw new IllegalArgumentException();
@@ -176,7 +176,7 @@ final class Agent {
                 int line=((Long)num).intValue();
                 var level=Finding.Level.valueOf(str(m.get("severity")).toUpperCase(Locale.ROOT));
                 String title=field(m,"title",480).strip().replaceAll("\\s+"," ");
-                String detail=field(m,"detail",8000),fix=field(m,"fix",8000);
+                String detail=field(m,"detail",8000),fix=StataCode.clean(field(m,"fix",8000));
                 if(title.isEmpty())throw new IllegalArgumentException();
                 int start=q.doc.lineStart(line),end=q.doc.lineEnd(line);
                 if(!q.whole){start=Math.max(q.doc.start,start);end=Math.min(q.doc.end,end);}

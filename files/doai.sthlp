@@ -168,8 +168,13 @@ Open the agent with either of these commands.{p_end}
 Ask "What happens when price is missing?" Choose {bf:Preview}.
 Read the {bf:Outgoing prompt} tab. Only choose {bf:Send} if the text
 can be shared with that provider. Close the window to keep the
-preview local. {bf:Suggested code} shows the example to copy.
-Local checks continue while the answer arrives.{p_end}
+preview local. Local checks continue while the answer arrives.{p_end}
+
+{pstd}
+In {bf:Conversation}, look for the Stata code block. Choose {bf:Copy}
+to copy just that code. The {bf:Suggested code} tab shows the main
+suggestion on its own. Check it before pasting it into your do-file.
+DoAI never runs a reply.{p_end}
 
 {pstd}
 For a quick review preview, try {cmd:doai review, provider(claude)}.
@@ -273,9 +278,10 @@ known cost. If the inputs must both be observed, add
 
 {pstd}
 From the Command window, run the whole installed example.
-Stata skips the opening puzzle and uses a temporary frame for the
-twelve made-up listings. Your active data stay in their own frame.
-The tutorial writes no files and sends no requests to an agent.{p_end}
+Stata skips the opening puzzle. The tutorial uses {cmd:preserve}
+before clearing memory to make twelve fictional listings.
+After the calculations, {cmd:restore} brings back your data.
+The tutorial saves no datasets and sends no AI requests.{p_end}
 
 {p 8 8 2}{cmd:findfile doai_practice.do}{p_end}
 {p 8 8 2}{cmd:do "`r(fn)'"}{p_end}
@@ -285,7 +291,7 @@ Six cars cost at least 10,000. Two prices are unknown, so the share
 among the ten priced cars is 60%. The weighted example uses eight
 listings after excluding an additional zero and a missing weight.
 Change the cutoff to 13000 in a copy and run the whole file again.
-Expect three of ten. Keep the frame setup and closing lines together.{p_end}
+Expect three of ten. Do not run {cmd:clear} on its own.{p_end}
 
 {pstd}{bf:14. Trace a calculation across two files}{p_end}
 
