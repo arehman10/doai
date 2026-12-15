@@ -322,11 +322,11 @@ For a local check with no display, use {cmd:doai check using}
 and a filename.{p_end}
 
 {pstd}
-{bf:Moving from the earlier beta.} Save drafts and stop DoAI.
-If the old package used Python, the set of package
-files has changed. For a copy installed with {cmd:net install},
-remove the old package first. Then install the Java edition using
-one of the methods above.{p_end}
+{bf:Update an installed copy.} Save drafts and stop DoAI.
+Check which package Stata finds. For any earlier version installed
+with {cmd:net install}, remove that registration before installing
+the new version. Using {cmd:replace} alone can leave two entries in
+{cmd:ado dir}, even when upgrading between Java versions.{p_end}
 
 {p 8 8 2}{cmd:which doai}{p_end}
 {p 8 8 2}{cmd:ado dir}{p_end}
@@ -340,15 +340,15 @@ removes package number 3. Use this only if entry 3 actually names
 DoAI. Recheck the list before each removal. Reinstall once.{p_end}
 
 {pstd}
-{bf:Update a Java copy.} Save drafts and stop DoAI. Repeat the original
-{cmd:net install} command with {cmd:replace} at the end, whether
-you installed from GitHub or from a folder. Reload the command
-after the update. This example uses a folder.{p_end}
+For a manual copy in PERSONAL, back up the old DoAI files outside
+the ado path first. Keep personal edits and review history.
+Then use the GitHub command above or install the extracted folder
+as shown below. Verify that Stata finds the new version.{p_end}
 
-{p 8 8 2}{cmd:doai stop}{p_end}
-{p 8 8 2}{cmd:net install doai, from("C:/Downloads/DoAI-net") replace}{p_end}
-{p 8 8 2}{cmd:capture program drop doai}{p_end}
-{p 8 8 2}{cmd:doai}{p_end}
+{p 8 8 2}{cmd:net install doai, from("C:/Downloads/DoAI-net")}{p_end}
+{p 8 8 2}{cmd:which doai}{p_end}
+{p 8 8 2}{cmd:doai status}{p_end}
+{p 8 8 2}{cmd:ado dir}{p_end}
 
 {pstd}
 To remove a net-managed copy, close DoAI and type

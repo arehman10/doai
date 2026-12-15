@@ -1,6 +1,6 @@
 # DoAI for Stata
 
-**Java edition · 1.0.0 beta 1**
+**Java edition · 1.0.0 beta 2**
 
 DoAI checks a Stata do-file while you type. It marks likely problems on their lines, suggests a next command and lets you ask a signed-in coding agent for help. You can check a whole folder locally without opening an editor or running the scripts.
 
@@ -17,7 +17,7 @@ h doai
 doai demo
 ```
 
-**Upgrading from the earlier Python beta?** The package file list changed. Save any drafts and stop the old panel. For an old copy installed with `net install`, remove it **before** installing the Java edition. Using `replace` alone can leave both registrations in Stata.
+**Upgrading from an earlier beta?** Save any drafts and stop the old panel with `doai stop`. For a copy installed with `net install`, remove the old registration **before** installing the new version. Using `replace` alone can leave duplicate entries in Stata, even between Java releases.
 
 ```stata
 which doai
@@ -102,16 +102,9 @@ Checks cover common syntax and option mistakes, malformed loops, missing-value c
 
 ## Later updates and removal
 
-For an existing Java installation with the same package contents, save drafts first and use
+To update, follow the upgrade steps under **Install in Stata**. Check `ado dir` after installation. It should list one DoAI entry.
 
-```stata
-doai stop
-net install doai, from("https://raw.githubusercontent.com/arehman10/doai/main/") replace
-capture program drop doai
-doai status
-```
-
-Use `ado uninstall doai` to remove a single net-managed installation after stopping the panel. Your local review history stays in place.
+To remove a single net-managed installation, save drafts, use `doai stop` and then `ado uninstall doai`. Your local review history stays in place.
 
 ## Build and test the source
 

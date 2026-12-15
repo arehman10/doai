@@ -17,7 +17,39 @@ final class Dock {
     Rectangle code;
     boolean disabled;
     String notice="";
-    private long lastFocus;
+    private long lastFocus,unreadySince;
+    static final String WAITING="waiting";
+    /** Work and editor rectangles are in Swing desktop coordinates, which may be negative. */
+    static Point floatLocation(Rectangle editor,Rectangle work,Dimension size){
+        int lastX=work.x+work.width-size.width,lastY=work.y+work.height-size.height;
+        int right=editor.x+editor.width+7,left=editor.x-7-size.width;
+        int x=right<=lastX?right:left>=work.x?left:lastX;
+        return new Point(Math.max(work.x,Math.min(lastX,x)),Math.max(work.y,Math.min(lastY,editor.y+36)));
+    }
+    static Point floatOnScreen(Rectangle nativeFrame,Dimension size){
+        GraphicsEnvironment env=GraphicsEnvironment.getLocalGraphicsEnvironment();
+        GraphicsConfiguration chosen=env.getDefaultScreenDevice().getDefaultConfiguration();
+        long best=0;
+        for(GraphicsDevice dev:env.getScreenDevices()){
+            GraphicsConfiguration cfg=dev.getDefaultConfiguration();
+            Rectangle r=new Rectangle(cfg.getBounds());
+            r.width=(int)Math.round(r.width*cfg.getDefaultTransform().getScaleX());
+            r.height=(int)Math.round(r.height*cfg.getDefaultTransform().getScaleY());
+            Rectangle overlap=nativeFrame.intersection(r);
+            if(!overlap.isEmpty()&&(long)overlap.width*overlap.height>best){
+                best=(long)overlap.width*overlap.height;chosen=cfg;
+            }
+        }
+        Rectangle bounds=chosen.getBounds();
+        Insets insets=Toolkit.getDefaultToolkit().getScreenInsets(chosen);
+        Rectangle work=new Rectangle(bounds.x+insets.left,bounds.y+insets.top,
+            bounds.width-insets.left-insets.right,bounds.height-insets.top-insets.bottom);
+        double sx=chosen.getDefaultTransform().getScaleX(),sy=chosen.getDefaultTransform().getScaleY();
+        Rectangle editor=new Rectangle(bounds.x+(int)Math.round((nativeFrame.x-bounds.x)/sx),
+            bounds.y+(int)Math.round((nativeFrame.y-bounds.y)/sy),
+            (int)Math.round(nativeFrame.width/sx),(int)Math.round(nativeFrame.height/sy));
+        return floatLocation(editor,work,size);
+    }
     Dock(Windows w,JComponent body){this.w=w;this.body=body;}
     static boolean same(Rectangle a,Rectangle b){
         return a!=null&&b!=null&&Math.abs(a.x-b.x)<=2&&Math.abs(a.y-b.y)<=2&&Math.abs(a.width-b.width)<=2&&Math.abs(a.height-b.height)<=2;
@@ -197,10 +229,26 @@ final class Dock {
         for(Surface b:pool)b.dispose();
         pool.clear();
     }
+    void suspend(){
+        hide();
+        if(pane!=null)pane.hide();
+    }
+    private String waitForLayout(){
+        // A tab can exist briefly before its parent and Scintilla bounds are ready.
+        // Avoid a floating flash, but keep the fallback on unsupported layouts.
+        long now=System.nanoTime();
+        if(unreadySince==0)unreadySince=now;
+        if(now-unreadySince>900000000L){release();return "";}
+        suspend();return WAITING;
+    }
     String arrange(Scene scene,String mode){
         Target t=scene.t;
-        if(disabled||!t.valid()||!w.visible(t.ctrl)||w.minimized(t.root)){release();return "";}
+        if(w.minimized(t.root)){suspend();return WAITING;}
+        if(disabled){release();return "";}
+        if(!t.valid()||!w.visible(t.ctrl))return waitForLayout();
         Rectangle full=w.rect(t.view,true);
+        if(full.isEmpty()||w.rect(t.ctrl,true).isEmpty())return waitForLayout();
+        unreadySince=0;
         Layout layout=layout(full.width,full.height,scene.dpi,mode);
         if(layout==null){release();return "";}
         if(!t.matches(reserved))restore();

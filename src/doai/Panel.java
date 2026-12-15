@@ -116,20 +116,15 @@ final class Panel {
     }
     void library(){if(reference==null)reference=new Reference(this);reference.open();}
     void history(){if(log==null)log=new ReviewLog();log.open();}
+    private boolean placedForEditor;
     private void floatView(Document d){
         if(floating.getContentPane()!=view)floating.setContentPane(view);
-        if(!floating.isVisible()){
-            if(d!=null&&w!=null){
-                Rectangle root=w.rect(d.frame,false);
-                double scale=floating.getGraphicsConfiguration().getDefaultTransform().getScaleX();
-                Rectangle work=GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
-                int right=(int)Math.round(root.getMaxX()/scale)+7,left=(int)Math.round(root.x/scale)-floating.getWidth()-7;
-                int x=right+floating.getWidth()<=work.getMaxX()?right:left>=work.x?left:(int)work.getMaxX()-floating.getWidth();
-                int y=(int)Math.round(root.y/scale)+36;
-                floating.setLocation(Math.max(work.x,x),Math.max(work.y,Math.min(y,(int)work.getMaxY()-floating.getHeight())));
-            }
-            floating.setVisible(true);
+        if(d==null)placedForEditor=false;
+        else if(w!=null&&(!placedForEditor||!floating.isVisible())){
+            floating.setLocation(Dock.floatOnScreen(w.rect(d.frame,false),floating.getSize()));
+            placedForEditor=true;
         }
+        if(!floating.isVisible())floating.setVisible(true);
     }
     void position(String value){
         mode=value;
@@ -142,7 +137,11 @@ final class Panel {
             }
         }else if(dock!=null){
             dock.disabled=false;
-            if(mode.equals("float")){dock.release();floatView(state==null?null:state.doc);}
+            if(mode.equals("float")){
+                dock.release();
+                // A direct doai float needs the first live editor bounds before display.
+                if(state!=null&&!w.minimized(state.doc.frame))floatView(state.doc);
+            }
             else if(paused&&state!=null)arrange(new Dock.Scene(new Dock.Target(w,state.doc),w.api.u("GetDpiForWindow","il",state.doc.frame)/96.0),state.doc);
         }
         view.refreshLayout();refresh();
@@ -256,6 +255,14 @@ final class Panel {
             if(closed)return;
             String msg=Main.message(ex);delay=msg.equals(Document.BUSY)?90:320;
             if(msg.equals(Document.BUSY))return;
+            if(msg.equals(Windows.MINIMIZED)&&dock!=null){
+                delay=180;
+                if(!msg.equals(issue)){
+                    issue=msg;
+                    later(()->{dock.suspend();floating.setVisible(false);});
+                }
+                return;
+            }
             if(!msg.equals(issue)){
                 issue=msg;last=null;
                 if(ink!=null)try{ink.reset();}catch(Windows.Unavailable ignored){}
@@ -277,6 +284,10 @@ final class Panel {
         if(dock==null)return;
         try{
             String kind=dock.arrange(s,mode);
+            if(kind.equals(Dock.WAITING)){
+                if(!mode.equals("float"))floating.setVisible(false);
+                return;
+            }
             if(kind.isEmpty())floatView(d);
             else floating.setVisible(false);
             if(inline&&!paused)dock.paint(s);else dock.hide();

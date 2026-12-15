@@ -89,13 +89,19 @@ final class Windows {
         }
         return 0;
     }
-    boolean isEditor(long h){return h!=0&&visible(h)&&!minimized(h)&&pid(h)==pid&&cls(h).startsWith("Afx:")&&!name(h).isEmpty();}
+    static final String MINIMIZED="Restore the Do-file Editor to resume checks.";
+    private boolean editorFrame(long h){return h!=0&&pid(h)==pid&&visible(h)&&cls(h).startsWith("Afx:")&&!name(h).isEmpty();}
+    boolean isEditor(long h){return editorFrame(h)&&!minimized(h);}
     private long current(){
         long focus=foreground();
         if(isEditor(focus))return focus;
         if(isEditor(frame))return frame;
-        long h=0;
-        for(int i=0;i<3000&&(h=next(0,h))!=0;i++)if(isEditor(h))return h;
+        long h=0;boolean hidden=false;
+        for(int i=0;i<3000&&(h=next(0,h))!=0;i++)if(editorFrame(h)){
+            if(!minimized(h))return h;
+            hidden=true;
+        }
+        if(hidden)throw new Unavailable(MINIMIZED);
         return 0;
     }
     synchronized long active(long root){

@@ -23,6 +23,23 @@ public final class Tests {
         expect(actual.equals(Arrays.asList(expected)),code+" expected "+Arrays.asList(expected)+" actual "+rows);
     }
     static void guess(String code,String answer){equal(Predict.get(db,draft(code)),answer);}
+    static void placement(){
+        java.awt.Dimension size=new java.awt.Dimension(400,640);
+        var screen=new java.awt.Rectangle(0,0,1500,900);
+        equal(Dock.floatLocation(new java.awt.Rectangle(100,20,700,730),screen,size),new java.awt.Point(807,56));
+        equal(Dock.floatLocation(new java.awt.Rectangle(530,0,740,820),screen,size),new java.awt.Point(123,36));
+        equal(Dock.floatLocation(new java.awt.Rectangle(20,350,1450,450),screen,size),new java.awt.Point(1100,260));
+        var other=new java.awt.Rectangle(-1500,-900,1500,860);
+        equal(Dock.floatLocation(new java.awt.Rectangle(-920,-850,820,700),other,size),new java.awt.Point(-1327,-814));
+        equal(Dock.floatLocation(new java.awt.Rectangle(-1490,-900,500,820),other,size),new java.awt.Point(-983,-864));
+        equal(Dock.floatLocation(new java.awt.Rectangle(-1490,-500,1490,440),other,size),new java.awt.Point(-400,-680));
+        equal(Dock.layout(0,0,1.75,"auto"),null);
+        for(String mode:List.of("auto","side","bottom","strip")){
+            var l=Dock.layout(1200,1255,1.75,mode);
+            expect(l!=null&&!l.bar.intersects(l.code),"reserved editor area "+mode);
+            equal(l.bar.union(l.code),new java.awt.Rectangle(0,0,1200,1255));
+        }
+    }
     static void core()throws Exception{
         String example="doai stop\r\ndoai\r\n\r\nforval x = 1 2 3{\r\n\tdi as tex \"y =  `x'\"\r\n}\r\n";
         check(example,"FORLIST","DSTYLE");
@@ -205,7 +222,7 @@ public final class Tests {
             Files.writeString(demo,"{synopt:{opt d:etail}}more{p_end}\n{synopt:{opt mean:only}}mean{p_end}");
             Files.writeString(reg,"{synopt:{opt vce(vcetype)}}variance{p_end}");
             db=new Library(List.of(root),"17");
-            core();logic(root);batch(root);AgentTests.run(root);
+            placement();core();logic(root);batch(root);AgentTests.run(root);
             if(List.of(args).contains("history"))AgentTests.history(root);
             if(List.of(args).contains("bench")){
                 bench(db,1000,false);bench(db,10000,false);bench(db,10000,true);
