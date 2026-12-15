@@ -33,6 +33,14 @@ public final class Tests {
         equal(Dock.floatLocation(new java.awt.Rectangle(-920,-850,820,700),other,size),new java.awt.Point(-1327,-814));
         equal(Dock.floatLocation(new java.awt.Rectangle(-1490,-900,500,820),other,size),new java.awt.Point(-983,-864));
         equal(Dock.floatLocation(new java.awt.Rectangle(-1490,-500,1490,440),other,size),new java.awt.Point(-400,-680));
+        equal(ChecksPane.listHeight(238,1),54);
+        equal(ChecksPane.listHeight(238,2),92);
+        equal(ChecksPane.listHeight(238,30),114);
+        equal(ChecksPane.listHeight(108,1),54);
+        equal(Dock.typingRoom(true,27,540,366),54);
+        equal(Dock.typingRoom(true,27,380,366),14);
+        equal(Dock.typingRoom(true,27,320,366),0);
+        equal(Dock.typingRoom(false,27,540,366),0);
         equal(Dock.layout(0,0,1.75,"auto"),null);
         for(String mode:List.of("auto","side","bottom","strip")){
             var l=Dock.layout(1200,1255,1.75,mode);

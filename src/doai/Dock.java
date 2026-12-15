@@ -88,9 +88,9 @@ final class Dock {
         final int x,y,height,space;
         final Finding.Level level;
         final String text;
-        final boolean prediction;
-        Badge(int x,int y,int height,int space,Finding.Level l,String text,boolean pred){
-            this.x=x;this.y=y;this.height=height;this.space=space;level=l;this.text=text;this.prediction=pred;
+        final boolean prediction,editing;
+        Badge(int x,int y,int height,int space,Finding.Level l,String text,boolean pred,boolean activeLine){
+            this.x=x;this.y=y;this.height=height;this.space=space;level=l;this.text=text;this.prediction=pred;this.editing=activeLine;
         }
     }
     static final class Scene {
@@ -117,6 +117,7 @@ final class Dock {
         int high=(int)w.msg(h,2221,first+area.height/height+2)+1;
         if(high<low||high>d.count())high=d.count();
         boolean folded=w.msg(h,2236)==0;
+        int activeLine=d.simple&&d.start==d.end?d.line(d.start):-1;
         int last=-1;
         int begin=0,end=marks.size();
         while(begin<end){int middle=(begin+end)>>>1;if(marks.get(middle).f.line<low)begin=middle+1;else end=middle;}
@@ -127,12 +128,12 @@ final class Dock {
             int x=(int)w.msg(h,2164,0,mark.eol);
             int pad=(int)Math.ceil(12*dpi);x+=pad;
             if(y<0||y+height>area.height||x<35*dpi||x+40*dpi>=area.width)continue;
-            scene.badges.add(new Badge(x,y,height,area.width-x-pad,f.level,f.title,false));last=f.line;
+            scene.badges.add(new Badge(x,y,height,area.width-x-pad,f.level,f.title,false,f.line==activeLine));last=f.line;
         }
         if(!guess.isEmpty()&&d.caret()&&w.foreground()==d.frame&&w.msg(h,2102)==0&&w.msg(h,2202)==0){
             int y=(int)w.msg(h,2165,0,d.byteCaret),x=(int)w.msg(h,2164,0,d.byteCaret)+2;
             if(x>18*dpi&&x+45*dpi<area.width&&y>=0&&y+height<=area.height&&scene.badges.stream().noneMatch(b->b.y==y))
-                scene.badges.add(new Badge(x,y,height,area.width-x-(int)(8*dpi),Finding.Level.NOTE,guess,true));
+                scene.badges.add(new Badge(x,y,height,area.width-x-(int)(8*dpi),Finding.Level.NOTE,guess,true,false));
         }
         if(w.msg(h,2152)!=first||w.msg(h,2398)!=left||w.msg(h,2183)!=d.bytes||w.active(d.frame)!=h)throw Windows.busy();
         return scene;
@@ -278,6 +279,10 @@ final class Dock {
         }
         return front;
     }
+    // Reserve a few characters while a new scan is pending. Never push a label offscreen.
+    static int typingRoom(boolean editing,int height,int available,int width){
+        return editing?Math.max(0,Math.min(2*height,available-width)):0;
+    }
     void paint(Scene scene){
         Target t=scene.t;
         if(disabled||scene.badges.isEmpty()||!t.valid()||!w.visible(t.ctrl)||w.minimized(t.root)){hide();return;}
@@ -311,7 +316,8 @@ final class Dock {
             b.label.setText(full);b.label.setFont(font);
             b.label.setForeground(new Color(spec.prediction?0x376B6A:error?0x9E2630:0x834900));
             b.label.setBackground(new Color(spec.prediction?0xEBF5F4:error?0xFFE7E5:0xFFF0CC));
-            b.place(new Rectangle(offset.x+spec.x,offset.y+spec.y,width,spec.height),!b.owned&&!front.contains(b.window)||focus!=lastFocus);
+            int room=typingRoom(spec.editing,spec.height,available,width);
+            b.place(new Rectangle(offset.x+spec.x+room,offset.y+spec.y,width,spec.height),!b.owned&&!front.contains(b.window)||focus!=lastFocus);
             count++;
         }
         for(int i=count;i<pool.size();i++)pool.get(i).hide();

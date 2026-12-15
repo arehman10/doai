@@ -253,7 +253,9 @@ final class Panel {
             delay=path!=null?380:portable?420:changed||cursor||recent?22:active?37:88;
         }catch(Throwable ex){
             if(closed)return;
-            String msg=Main.message(ex);delay=msg.equals(Document.BUSY)?90:320;
+            String msg=Main.message(ex);
+            // A tab or caret changed during a snapshot. Avoid an entire extra keystroke of lag.
+            delay=msg.equals(Document.BUSY)?(System.currentTimeMillis()-editedAt<2100?17:90):320;
             if(msg.equals(Document.BUSY))return;
             if(msg.equals(Windows.MINIMIZED)&&dock!=null){
                 delay=180;

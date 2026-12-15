@@ -27,7 +27,7 @@ final class ChecksPane extends JPanel {
     final JPanel area=panel(cards,PAPER);
     final JTextArea empty=text("",false,false);
     private transient List<Finding> items=List.of();
-    private boolean updating,wide,initialized;
+    private boolean updating,wide,initialized,showingMessage=true;
     private int divider=-1;
     private String fix="";
     private static final class Rows extends AbstractListModel<Finding>{
@@ -73,6 +73,7 @@ final class ChecksPane extends JPanel {
         why.setBorder(null);why.setFont(font(13,false));
         details.add(desc,BorderLayout.NORTH);details.add(explanation,BorderLayout.CENTER);
         replacement.setFont(mono(13));replacement.setBorder(inset(2,6));change.setBackground(MINT);
+        replacement.addComponentListener(new ComponentAdapter(){@Override public void componentResized(ComponentEvent e){fitReplacement();}});
         change.add(replacement,BorderLayout.CENTER);change.add(copy,BorderLayout.EAST);details.add(change,BorderLayout.SOUTH);
         details.setBorder(inset(7,10));details.setMinimumSize(new Dimension(152,90));change.setVisible(false);
         split.setBorder(null);split.setDividerSize(3);split.setBackground(BORDER);split.setContinuousLayout(true);
@@ -114,6 +115,18 @@ final class ChecksPane extends JPanel {
         pop.show(layout,0,layout.getHeight());
     }
     static void option(JPopupMenu menu,String name,Runnable fn){JMenuItem i=new JMenuItem(name);i.addActionListener(e->fn.run());menu.add(i);}
+    static int listHeight(int areaHeight,int rows){
+        // A single warning only needs one row. Leave the explanation visible below it.
+        return Math.max(54,Math.min((int)(areaHeight*.48),44*Math.min(rows,1000)+4));
+    }
+    void fitReplacement(){
+        int available=replacement.getWidth()-12;
+        if(available<=0||fix.isEmpty())return;
+        String text=replacement.getText();
+        Font face=mono(13);
+        while(face.getSize()>11&&replacement.getFontMetrics(face).stringWidth(text)>available)face=mono(face.getSize()-1);
+        if(!face.equals(replacement.getFont()))replacement.setFont(face);
+    }
     void arrange(){
         int width=getWidth(),height=getHeight();
         if(width<=1||height<=1)return;
@@ -126,12 +139,12 @@ final class ChecksPane extends JPanel {
         footer.setVisible(height>=255||!suggest.isVisible());
         int size=wide?area.getWidth():area.getHeight();
         if(size>0&&size!=divider){
-            divider=size;int n=wide?Math.max(167,(int)(size*.41)):Math.max(48,(int)(size*.48));
+            divider=size;int n=wide?Math.max(167,(int)(size*.41)):listHeight(size,items.size());
             split.setDividerLocation(n);
         }
     }
     void message(String text){
-        items=List.of();list.setModel(new Rows(items));cards.show(area,"empty");content(empty,text);
+        showingMessage=true;items=List.of();list.setModel(new Rows(items));cards.show(area,"empty");content(empty,text);
         suggest.setVisible(false);tally.setText("Checks");back.setEnabled(false);forward.setEnabled(false);
         footer.setText(owner.paused?"Paused   ·   No automatic reviews":"Local checks   ·   No code sent");
         document.setText(owner.paused?"Checking paused":"Waiting for the editor");refreshLayout();
@@ -139,7 +152,10 @@ final class ChecksPane extends JPanel {
     void display(Panel.State s,boolean inkOff,String note){
         if(s==null)return;
         Document d=s.doc;
-        if(items!=s.rows){
+        // The first clean scan can reuse List.of() from the waiting or paused state.
+        if(showingMessage||items!=s.rows){
+            if(!wide&&items.size()!=s.rows.size())divider=-1;
+            showingMessage=false;
             Finding prior=list.getSelectedValue();
             items=s.rows;updating=true;list.setModel(new Rows(items));updating=false;
             if(items.isEmpty()){
@@ -166,7 +182,7 @@ final class ChecksPane extends JPanel {
         level.setText((f.code.equals("AI")?"AI  ·  ":"")+f.level.label());level.setBackground(tint(f.level));level.setForeground(color(f.level));
         go.setText("Go to line "+f.line);go.setEnabled(owner.path==null||owner.portable);
         summary.setText(f.title);content(why,f.detail);fix=f.fix;replacement.setText(fix.replace('\n',' '));
-        change.setVisible(!fix.isBlank());details.revalidate();details.repaint();
+        change.setVisible(!fix.isBlank());fitReplacement();details.revalidate();details.repaint();
     }
     void focus(int line){for(int i=0;i<items.size();i++)if(items.get(i).line==line){list.setSelectedIndex(i);list.ensureIndexIsVisible(i);break;}}
     void jump(){Finding f=list.getSelectedValue();if(f!=null)owner.jumpTo(f.line);}
