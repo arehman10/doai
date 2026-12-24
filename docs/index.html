@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DoAI for Stata: demo</title>
+<meta name="description" content="A 1 min 44 s demo of DoAI, which checks a Stata do-file while you type.">
+<meta property="og:title" content="DoAI for Stata: demo">
+<meta property="og:description" content="DoAI checks a Stata do-file while you type.">
+<meta property="og:image" content="https://arehman10.github.io/doai/doai-demo.jpg">
+<link rel="icon" href="data:,">
+<style>
+:root { --ink: #16323f; --soft: #52666f; --teal: #14756a; --page: #f6f9f9; --line: #d5e0e0; --code: #e9f1f0; }
+@media (prefers-color-scheme: dark) {
+  :root { --ink: #e8f0f0; --soft: #a5b8bd; --teal: #6fd0c2; --page: #0f1d24; --line: #2a3f48; --code: #1a2d36; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 17px/1.55 "Segoe UI", system-ui, sans-serif; }
+main { max-width: 1120px; margin: 0 auto; padding: 32px 20px 56px; }
+h1 { margin: 0; font-size: 30px; line-height: 1.2; }
+h2 { margin: 36px 0 8px; font-size: 20px; }
+p { max-width: 70ch; margin: 8px 0; }
+video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; margin: 22px 0 10px; border: 1px solid var(--line); border-radius: 8px; background: #000; }
+ul { max-width: 70ch; margin: 8px 0; padding-left: 22px; }
+li { margin: 6px 0; }
+.soft { color: var(--soft); font-size: 15px; }
+a { color: var(--teal); }
+pre { overflow-x: auto; margin: 10px 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--code); font: 15px/1.5 Consolas, Menlo, monospace; }
+</style>
+</head>
+<body>
+<main>
+<h1>DoAI for Stata</h1>
+<p>DoAI checks a Stata do-file while you type and marks likely problems on their lines.</p>
+
+<video controls playsinline preload="metadata" width="1920" height="1080" poster="doai-demo.jpg" aria-label="Demo of DoAI in Stata's Do-file Editor">
+  <source src="doai-demo.mp4" type="video/mp4">
+  Your browser can't play this video. <a href="doai-demo.mp4">Download it</a> instead.
+</video>
+<p class="soft">1 min 44 s, no sound. One take in StataNow 19.5 at recorded speed, with scripted typing and clicks. The film shows version 1.0.0.</p>
+
+<h2>What you see</h2>
+<ul>
+<li>DoAI's local checks mark a misspelled command, a loop header and a comparison while the code is edited. They run on your computer and need no AI account.</li>
+<li>Acting on a missing-value warning changes a result in the table.</li>
+<li>Claude reviews a second do-file while DoAI scans a whole folder. Codex then reviews the same file. Both see the code only after <b>Send</b>.</li>
+</ul>
+
+<h2>Install in Stata</h2>
+<pre><code>net install doai, from("https://raw.githubusercontent.com/arehman10/doai/main/")</code></pre>
+<p>Requirements, upgrade steps and source code are on <a href="https://github.com/arehman10/doai">GitHub</a>.</p>
+</main>
+</body>
+</html>

@@ -2,3 +2,6 @@
 *.jar binary
 *.json -text
 files/doai_practice.do -text
+*.mp4 binary
+*.jpg binary
+docs export-ignore
