@@ -11,18 +11,21 @@ import static java.util.concurrent.TimeUnit.*;
 
 /** One warm worker per Stata session. Command input is a private pipe from the Java plugin. */
 public final class Main {
-    static final String VERSION="1.0.0-beta.7";
+    static final String VERSION="1.0.0";
     static final ExecutorService IO=Background.IO;
     static final class Request {
         final String action,provider,version;
         final boolean portable;
         final Path file,reply,output,control,manifest,dataRoot,dictionary;
-        final boolean quick;
+        final boolean quick,replace,current;
+        final Set<String> ignore;
         static Path resolve(Path cwd,String s){return s.isEmpty()?null:cwd.resolve(s).toAbsolutePath().normalize();}
+        final String problem;
         final List<Path> roots=new ArrayList<>();
         Request(DataInputStream in)throws IOException{
             String protocol=in.readUTF();
-            if(!protocol.equals("doai/2")&&!protocol.equals("doai/1"))throw new IOException("Unexpected DoAI bridge version.");
+            current=protocol.equals("doai/3");
+            if(!current&&!protocol.equals("doai/2")&&!protocol.equals("doai/1"))throw new IOException("Unexpected DoAI bridge version.");
             action=in.readUTF();provider=in.readUTF();portable=!in.readUTF().isEmpty();
             String input=in.readUTF();reply=Path.of(in.readUTF()).toAbsolutePath().normalize();
             Path cwd=Path.of(in.readUTF());version=in.readUTF();
@@ -31,14 +34,20 @@ public final class Main {
                 String s=in.readUTF();
                 roots.add(s.isEmpty()?Path.of(".doai-unused"):Path.of(s).toAbsolutePath().normalize());
             }
+            String rules=current?in.readUTF():"";
             if(action.equals("scan")){
                 String save=in.readUTF();output=save.isEmpty()?null:cwd.resolve(save).toAbsolutePath().normalize();
                 control=Path.of(in.readUTF()).toAbsolutePath().normalize();
-                if(protocol.equals("doai/2")){
+                if(!protocol.equals("doai/1")){
                     manifest=resolve(cwd,in.readUTF());dataRoot=resolve(cwd,in.readUTF());
                     dictionary=resolve(cwd,in.readUTF());quick=!in.readUTF().isEmpty();
                 }else{manifest=dataRoot=dictionary=null;quick=false;}
-            }else{output=control=manifest=dataRoot=dictionary=null;quick=false;}
+                replace=current&&!in.readUTF().isEmpty();
+            }else{output=control=manifest=dataRoot=dictionary=null;quick=replace=false;}
+            // Read the whole request before rejecting a code, so the next request starts in the right place.
+            Set<String> codes=Set.of();String wrong="";
+            try{codes=Rules.parse(rules);}catch(IllegalArgumentException e){wrong=e.getMessage();}
+            ignore=codes;problem=wrong;
         }
         void report(String header,String message)throws IOException{
             if(Files.exists(reply,LinkOption.NOFOLLOW_LINKS))throw new IOException("The response path is already in use.");
@@ -48,24 +57,27 @@ public final class Main {
                 Files.move(tmp,reply,StandardCopyOption.ATOMIC_MOVE);
             }finally{Files.deleteIfExists(tmp);}
         }
+        /** The command file and this package can be from different releases until Stata restarts. */
+        String extra(long value){return current?" "+value:"";}
         void reply(boolean ok,boolean running,String message)throws IOException{
-            report((ok?"0":"1")+" 0 0 0 0 "+(running?"1":"0")+" 0 0",message);
+            report((ok?"0":"1")+" 0 0 0 0 "+(running?"1":"0")+" 0 0"+extra(0),message);
         }
-        void result(Document d,List<Finding> findings,boolean running,long elapsed)throws IOException{
+        void result(Document d,List<Finding> findings,int ignored,boolean running,long elapsed)throws IOException{
             int errors=0,warnings=0;
             for(Finding f:findings){if(f.level==Finding.Level.ERROR)errors++;if(f.level==Finding.Level.WARNING)warnings++;}
             StringBuilder s=new StringBuilder("DoAI  |  ").append(d.name).append("  |  ").append(d.count()).append(" lines  |  ")
                 .append(errors).append(errors==1?" error, ":" errors, ").append(warnings).append(warnings==1?" warning, ":" warnings, ")
-                .append(findings.size()-errors-warnings).append(findings.size()-errors-warnings==1?" note\n":" notes\n");
+                .append(findings.size()-errors-warnings).append(findings.size()-errors-warnings==1?" note":" notes")
+                .append(ignored>0?", "+ignored+" ignored\n":"\n");
             if(findings.isEmpty())s.append("No issues found by local checks. The code was not run.\n");
             for(int i=0;i<Math.min(150,findings.size());i++){
                 Finding f=findings.get(i);
-                s.append("Line ").append(f.line).append("  ").append(f.level.label()).append("  ").append(f.title).append('\n');
+                s.append("Line ").append(f.line).append("  ").append(f.level.label()).append(" ").append(f.code).append("  ").append(f.title).append('\n');
                 if(!f.fix.isEmpty()&&f.fix.length()<=220)s.append("    Suggestion   ").append(f.fix).append('\n');
             }
             if(findings.size()>150)s.append("Showing the first 150 findings. Open the Checks tab for the full list.");
             int first=findings.isEmpty()?0:findings.get(0).line;
-            report("0 "+findings.size()+" "+errors+" "+warnings+" "+d.count()+" "+(running?1:0)+" "+first+" "+(elapsed/1000),s.toString());
+            report("0 "+findings.size()+" "+errors+" "+warnings+" "+d.count()+" "+(running?1:0)+" "+first+" "+(elapsed/1000)+extra(ignored),s.toString());
         }
     }
     static final class Index {
@@ -141,6 +153,7 @@ public final class Main {
         try{return task.get(5,SECONDS);}catch(TimeoutException e){task.cancel(false);throw new IOException("The panel is busy. Finish any open dialog and try again.");}
     }
     void command(Request r)throws Exception{
+        if(!r.problem.isEmpty())throw new IllegalArgumentException(r.problem);
         boolean portable=r.portable||!nativePlatform();
         if(r.action.equals("stop")){
             boolean kept=false;
@@ -154,11 +167,11 @@ public final class Main {
         if(r.action.equals("scan")){
             if(!r.provider.isEmpty()&&!r.quick&&r.manifest==null&&r.dictionary==null)
                 throw new IOException("Restart Stata to load the updated metadata options.");
-            var scan=new Scan(r.file,r.output,r.control,index.get(),r.manifest,r.dataRoot,r.dictionary,r.quick);
+            var scan=new Scan(r.file,r.output,r.control,index.get(),r.manifest,r.dataRoot,r.dictionary,r.quick,r.replace,r.ignore);
             String result=scan.run();
             r.report("0 "+scan.findings+" "+scan.errors+" "+scan.warnings+" "+scan.lines+" 0 "+scan.files+" "+
                      (scan.nanos/1000)+" "+scan.skipped+" "+scan.extended+" "+scan.hashed+" "+scan.mismatches+
-                     " "+scan.absent+" "+scan.blocked+" "+scan.definitions,result);
+                     " "+scan.absent+" "+scan.blocked+" "+scan.definitions+r.extra(scan.ignored),result);
             return;
         }
         if(r.action.equals("refresh")){index.refresh(true);r.reply(true,!panels.isEmpty(),"DoAI is refreshing installed help and public command names in the background. See doai status.");return;}
@@ -184,9 +197,9 @@ public final class Main {
             }else d=windows.read(true);
             Library db=index.get();
             long t=System.nanoTime();
-            List<Finding> rows=checks.check(db,d);
+            List<Finding> rows=checks.check(db,d,r.ignore);
             long elapsed=System.nanoTime()-t;
-            if(r.action.equals("check"))r.result(d,rows,running,elapsed);
+            if(r.action.equals("check"))r.result(d,rows,checks.ignored,running,elapsed);
             else{
                 int n=Finding.nextLine(rows,d.line(d.start),r.action.equals("previous"));
                 boolean ok=n==0||(portable?onUI(()->existing.jump(d,n)):windows.go(d,n));
@@ -224,6 +237,8 @@ public final class Main {
                 try{command(r);}catch(Exception|LinkageError|StackOverflowError e){
                     try{r.reply(false,!panels.isEmpty(),message(e));}catch(IOException ignored){}
                 }
+                // Tell the bridge that the reply is complete. An older bridge never reads this.
+                if(r.current){System.out.write(1);System.out.flush();}
             }
         }finally{ended=true;finish();}
     }
@@ -232,6 +247,8 @@ public final class Main {
         long pid=Long.parseLong(args[0]);
         ProcessHandle parent=ProcessHandle.current().parent().orElseThrow();
         if(pid!=parent.pid())return;
+        // Compile the patterns while the command folders are being read.
+        IO.execute(Checks::ready);
         Main app=new Main(pid);
         parent.onExit().thenRun(()->{if(!app.ended){app.ended=true;app.finish();}});
         app.loop();

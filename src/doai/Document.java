@@ -95,7 +95,14 @@ final class Document {
         return offsets=Arrays.copyOf(a,count);
     }
     int count(){return lines().length;}
-    int line(int i){int k=Arrays.binarySearch(lines(),i);return k<0?-k-1:k+1;}
+    /** The checker asks about the same line many times in a row. */
+    private int recent;
+    int line(int i){
+        int[] a=lines();int h=recent;
+        if(h<a.length&&a[h]<=i&&(h+1==a.length||i<a[h+1]))return h+1;
+        int k=Arrays.binarySearch(a,i);k=k<0?-k-1:k+1;
+        recent=Math.max(0,k-1);return k;
+    }
     int lineStart(int n){return lines()[n-1];}
     int lineEnd(int n){
         int end=n<count()?lines()[n]:text.length(),min=lineStart(n);

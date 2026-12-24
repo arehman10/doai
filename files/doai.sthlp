@@ -1,14 +1,17 @@
 {smcl}
+{* version 1.0.0   24dec2026}{...}
 {viewerjumpto "Quick start" "doai##start"}{...}
 {viewerjumpto "Worked examples" "doai##examples"}{...}
 {viewerjumpto "Repeated and unknown commands" "doai##commands"}{...}
 {viewerjumpto "Loop example" "doai##loop"}{...}
 {viewerjumpto "Scan a folder" "doai##scan"}{...}
+{viewerjumpto "Accept a finding" "doai##ignore"}{...}
 {viewerjumpto "Installation" "doai##install"}{...}
 {viewerjumpto "Syntax" "doai##syntax"}{...}
 {viewerjumpto "Description" "doai##description"}{...}
 {viewerjumpto "Options" "doai##options"}{...}
 {viewerjumpto "Live checks" "doai##checks"}{...}
+{viewerjumpto "Rule codes" "doai##rules"}{...}
 {viewerjumpto "AI and privacy" "doai##privacy"}{...}
 {viewerjumpto "Library" "doai##library"}{...}
 {viewerjumpto "Stored results" "doai##results"}{...}
@@ -16,14 +19,15 @@
 {viewerjumpto "Author" "doai##author"}{...}
 {viewerjumpto "Also see" "doai##alsosee"}{...}
 {vieweralsosee "doedit" "help doedit"}{...}
-{vieweralsosee "net install" "help net"}{...}
+{vieweralsosee "ssc" "help ssc"}{...}
 {vieweralsosee "which" "help which"}{...}
 {title:doai - Check Stata code as you write}
 
 {pstd}
 {help doai##examples:Examples} | {help doai##loop:Fix a loop} |
 {help doai##commands:Command names} |
-{help doai##scan:Scan a folder} | {help doai##install:Install} | {help doai##syntax:Syntax} |
+{help doai##scan:Scan a folder} | {help doai##ignore:Accept a finding} |
+{help doai##rules:Rule codes} | {help doai##install:Install} | {help doai##syntax:Syntax} |
 {help doai##privacy:AI and privacy} | {help doai##trouble:Help}{p_end}
 
 {marker start}{...}
@@ -257,11 +261,12 @@ Small or split views may require a floating panel.{p_end}
 {pstd}{bf:10. Check the package's example without opening a window}{p_end}
 
 {pstd}
-These commands use the installed file, even on a machine without a
-graphical display. Expect one error, one warning and line 8 first.{p_end}
+These commands save the practice file under a name you choose, even
+on a machine without a graphical display. Expect one error, one
+warning and line 8 first.{p_end}
 
-{p 8 8 2}{cmd:findfile doai_practice.do}{p_end}
-{p 8 8 2}{cmd:doai check using "`r(fn)'"}{p_end}
+{p 8 8 2}{cmd:doai demo, saving("cars.do")}{p_end}
+{p 8 8 2}{cmd:doai check using "cars.do"}{p_end}
 {p 8 8 2}{cmd:return list}{p_end}
 
 {marker scan}{...}
@@ -279,10 +284,11 @@ running any code or opening a dataset.{p_end}
 {pstd}
 Compare {cmd:r(files)} with the number of scripts you expected.
 Investigate {cmd:r(skipped)} before relying on the totals. To get a
-row for every finding, choose a new CSV name. DoAI refuses to
-overwrite an existing file.{p_end}
+row for every finding, name a CSV file. DoAI overwrites an existing
+file only when you add {cmd:replace}.{p_end}
 
 {p 8 8 2}{cmd:doai scan using "dofiles", saving("checks.csv")}{p_end}
+{p 8 8 2}{cmd:doai scan using "dofiles", saving("checks.csv", replace)}{p_end}
 
 {pstd}
 Read the file, line, column, severity, rule, title and detail in
@@ -315,14 +321,14 @@ known cost. If the inputs must both be observed, add
 {pstd}{bf:13. Run the car-listing tutorial safely}{p_end}
 
 {pstd}
-From the Command window, run the whole installed example.
+From the Command window, save the practice file and run all of it.
 Stata skips the opening puzzle. The tutorial uses {cmd:preserve}
 before clearing memory to make twelve fictional listings.
 After the calculations, {cmd:restore} brings back your data.
 The tutorial saves no datasets and sends no AI requests.{p_end}
 
-{p 8 8 2}{cmd:findfile doai_practice.do}{p_end}
-{p 8 8 2}{cmd:do "`r(fn)'"}{p_end}
+{p 8 8 2}{cmd:doai demo, saving("cars.do", replace)}{p_end}
+{p 8 8 2}{cmd:do "cars.do"}{p_end}
 
 {pstd}
 Six cars cost at least 10,000. Two prices are unknown, so the share
@@ -410,14 +416,53 @@ are present, 13 match and 2 others are absent, expect
 {cmd:r(hashed) = 14}, {cmd:r(mismatches) = 1} and {cmd:r(absent) = 2}.
 The changed file is already part of the 14 reads.{p_end}
 
-{marker install}{...}
+{marker ignore}{...}
+{pstd}{bf:17. Accept a finding you have checked}{p_end}
 
+{pstd}
+DoAI reads the code above a comparison. The third line below gets no
+{cmd:MISS} warning, because the first line stops when an income is
+missing. Delete the first line and the warning appears.{p_end}
+
+{p 8 8 2}{cmd:assert !missing(income)}{p_end}
+{p 8 8 2}{cmd:sort income}{p_end}
+{p 8 8 2}{cmd:keep if income > 5000}{p_end}
+
+{pstd}
+The warning also returns if a line in between can add missing values,
+such as {cmd:replace income = . if income < 0} or a {cmd:merge}.
+DoAI cannot see checks in another file or facts about the data. When
+you know that a line is right, say so beside it.{p_end}
+
+{p 8 8 2}{cmd:keep if income > 5000   // doai: ignore MISS (checked in clean.do)}{p_end}
+
+{pstd}
+On a line of its own, the comment covers the next command. The second
+form below covers the whole file. Without a code, a comment covers
+every rule. Text after the codes is for your readers.{p_end}
+
+{p 8 8 2}{cmd:* doai: ignore MISS UNKNOWN}{p_end}
+{p 8 8 2}{cmd:* doai: ignore-file UNKNOWN}{p_end}
+
+{pstd}
+To leave out a rule for one report, name it in the command.
+{cmd:r(ignored)} counts the findings that were left out.{p_end}
+
+{p 8 8 2}{cmd:doai check using "analysis.do", ignore(MISS)}{p_end}
+{p 8 8 2}{cmd:doai scan using "dofiles", ignore(UNKNOWN SSC)}{p_end}
+
+{marker install}{...}
 {title:Install, update or remove}
 
 {pstd}
-{bf:Install from GitHub.} For a new installation, paste this
-command into Stata's Command window as a single line. See the
-{browse "https://github.com/arehman10/doai":public beta} for the source
+{bf:Install from SSC.} Type this command in Stata's Command window.{p_end}
+
+{p 8 8 2}{cmd:ssc install doai}{p_end}
+
+{pstd}
+{bf:Install from GitHub.} This gives the current source version. Paste
+the command as a single line. See the
+{browse "https://github.com/arehman10/doai":project page} for the source
 and platform requirements.{p_end}
 
 {p 2 2 0}{cmd:net install doai, from("https://raw.githubusercontent.com/arehman10/doai/main/")}{p_end}
@@ -430,7 +475,7 @@ Use the full path to the folder containing {cmd:stata.toc},
 {p 8 8 2}{cmd:net install doai, from("C:/Downloads/DoAI-net")}{p_end}
 
 {pstd}
-{bf:Confirm the installation.} Use either installation method once.
+{bf:Confirm the installation.} Install only one copy.
 These commands show which copy is active and open the practice file.{p_end}
 
 {p 8 8 2}{cmd:which doai}{p_end}
@@ -465,15 +510,22 @@ and a filename.{p_end}
 
 {pstd}
 {bf:Update an installed copy.} Save drafts and stop DoAI.
-Check which package Stata finds. For any earlier version installed
-with {cmd:net install}, remove that registration before installing
-the new version. Using {cmd:replace} alone can leave two entries in
-{cmd:ado dir}, even when upgrading between Java versions.{p_end}
+For a copy from SSC, type{p_end}
+
+{p 8 8 2}{cmd:doai stop}{p_end}
+{p 8 8 2}{cmd:ssc install doai, replace}{p_end}
+
+{pstd}
+{bf:Change from a GitHub copy or a beta to SSC.} Check which package
+Stata finds. Remove the earlier registration before installing the
+new version. Using {cmd:replace} alone can leave two entries in
+{cmd:ado dir}.{p_end}
 
 {p 8 8 2}{cmd:which doai}{p_end}
 {p 8 8 2}{cmd:ado dir}{p_end}
 {p 8 8 2}{cmd:ado uninstall doai}{p_end}
 {p 8 8 2}{cmd:capture program drop doai}{p_end}
+{p 8 8 2}{cmd:ssc install doai}{p_end}
 
 {pstd}
 If Stata reports multiple matches, run {cmd:ado dir}. Identify the
@@ -484,16 +536,15 @@ DoAI. Recheck the list before each removal. Reinstall once.{p_end}
 {pstd}
 For a manual copy in PERSONAL, back up the old DoAI files outside
 the ado path first. Keep personal edits and review history.
-Then use the GitHub command above or install the extracted folder
-as shown below. Verify that Stata finds the new version.{p_end}
+Then install one copy as shown above and verify that Stata finds
+the new version.{p_end}
 
-{p 8 8 2}{cmd:net install doai, from("C:/Downloads/DoAI-net")}{p_end}
 {p 8 8 2}{cmd:which doai}{p_end}
 {p 8 8 2}{cmd:doai status}{p_end}
 {p 8 8 2}{cmd:ado dir}{p_end}
 
 {pstd}
-To remove a net-managed copy, close DoAI and type
+To remove an installed copy, close DoAI and type
 {cmd:ado uninstall doai}. This leaves review history intact.{p_end}
 
 {marker syntax}{...}
@@ -510,13 +561,14 @@ To remove a net-managed copy, close DoAI and type
 
 {p 8 12 2}{cmd:doai predict} [{cmd:,} {opt provider(name)} {opt portable}]{p_end}
 
-{p 8 12 2}{cmd:doai demo} [{cmd:,} {opt provider(name)} {opt portable}]{p_end}
+{p 8 12 2}{cmd:doai demo} [{cmd:,} {opt saving(filename.do [, replace])}
+{opt provider(name)} {opt portable}]{p_end}
 
 {p 8 12 2}{cmd:doai check} [{cmd:using} {it:filename}]
-[{cmd:,} {opt portable}]{p_end}
+[{cmd:,} {opt ignore(codes)} {opt portable}]{p_end}
 
 {p 8 12 2}{cmd:doai scan using} {it:folder_or_file}
-[{cmd:,} {opt saving(filename.csv)} {opt quick}
+[{cmd:,} {opt saving(filename.csv [, replace])} {opt ignore(codes)} {opt quick}
 {opt manifest(filename.csv)} {opt root(folder)}
 {opt dictionary(path)}]{p_end}
 
@@ -565,10 +617,19 @@ without jumping to the code or inserting text. For a live check of
 the current unsaved draft, omit {cmd:using}.{p_end}
 
 {phang}
-{opt saving(filename.csv)} writes a new UTF-8 CSV with the findings
-from {cmd:scan}. Use an existing parent folder. Each finding has a
+{opt ignore(codes)} leaves out the named rules from {cmd:check} or
+{cmd:scan}. Separate {help doai##rules:rule codes} with spaces, for
+example {cmd:ignore(MISS UNKNOWN)}. To accept a single line, write a
+comment in the do-file. See {help doai##ignore:example 17}.{p_end}
+
+{phang}
+{opt saving(filename.csv [, replace])} writes a UTF-8 CSV with the findings
+from {cmd:scan}. Use an existing parent folder. An existing file is
+overwritten only with {cmd:replace}. Each finding has a
 one-based line and column. Skipped files have a separate row.
-Files without findings have no row.{p_end}
+Files without findings have no row. With {cmd:doai demo},
+{opt saving(filename.do [, replace])} saves the practice file without
+opening an editor.{p_end}
 
 {phang}
 {opt quick} keeps independent file checks and skips project checks.
@@ -629,6 +690,14 @@ can suggest spellings. These tables can omit valid options.
 Use {cmd:help} for the command to verify a warning.{p_end}
 
 {pstd}
+A comparison such as {cmd:income > 5000} is flagged unless the code
+above it rules out missing values. DoAI understands {cmd:assert},
+{cmd:keep if}, {cmd:drop if}, {cmd:isid} and similar lines, and it
+forgets them when a later line can bring missing values back.
+Commands after a top-level {cmd:exit} never run, so DoAI adds a note
+and stops there.{p_end}
+
+{pstd}
 A clean report does not establish that code will run. Checks cannot
 know observation values, expanded macros, active programs, all legal
 options or the effects of called files. Input data and other languages
@@ -642,6 +711,103 @@ on a blank line after a supported command. Try {cmd:summ} or
 and cursor must still match the preview. The portable editor also
 accepts Ctrl+Space or Command+Space, subject to OS shortcuts.
 {bf:Pause} suspends checks and hides the marks.{p_end}
+
+{marker rules}{...}
+{title:Rule codes}
+
+{pstd}
+Each finding shows a code. Use it with {cmd:ignore()} or in a
+{help doai##ignore:comment}. Codes can be typed in lowercase.{p_end}
+
+{synoptset 14 tabbed}{...}
+{synopthdr:code}
+{synoptline}
+{syntab:Likely errors, in red}
+{synopt:{cmd:ASSIGN}}== where = is needed{p_end}
+{synopt:{cmd:EQ}}= where == is needed{p_end}
+{synopt:{cmd:EXPR}}no expression after ={p_end}
+{synopt:{cmd:IF}}nothing after if{p_end}
+{synopt:{cmd:OP}}condition ends in an operator{p_end}
+{synopt:{cmd:PAIR}}unmatched ( ) or [ ]{p_end}
+{synopt:{cmd:OPEN}}{c -(} with no {c )-}{p_end}
+{synopt:{cmd:CLOSE}}{c )-} with no {c -(}{p_end}
+{synopt:{cmd:INLINE}}code after {c -(} on the same line{p_end}
+{synopt:{cmd:AFTER}}code after {c )-} on the same line{p_end}
+{synopt:{cmd:COMMENT}}/* with no */{p_end}
+{synopt:{cmd:DSTYLE}}display style after as{p_end}
+{synopt:{cmd:LOADOPT}}code joined to the clear option{p_end}
+{synopt:{cmd:LOOP}}loop header with no {c -(}{p_end}
+{synopt:{cmd:EACH}}foreach without in or of{p_end}
+{synopt:{cmd:EACHNAME}}no macro name after of local{p_end}
+{synopt:{cmd:EACHTYPE}}list type after of{p_end}
+{synopt:{cmd:FORHEADER}}forvalues without name ={p_end}
+{synopt:{cmd:FORIN}}forvalues with in or of{p_end}
+{synopt:{cmd:FORLIST}}forvalues given a list{p_end}
+{synopt:{cmd:FORRANGE}}forvalues range{p_end}
+{synopt:{cmd:SUMOPT}}detail with meanonly{p_end}
+{synopt:{cmd:USING}}merge without using{p_end}
+{synopt:{cmd:REPEAT}}command typed twice{p_end}
+{syntab:Names, quotes and options}
+{synopt:{cmd:QUOTE}}string open at the end of a line{p_end}
+{synopt:{cmd:CONT}}/// with no next line{p_end}
+{synopt:{cmd:DELIM}}missing semicolon{p_end}
+{synopt:{cmd:END}}program without end{p_end}
+{synopt:{cmd:MACRO}}` without '{p_end}
+{synopt:{cmd:OPERATOR}}===, => or =<{p_end}
+{synopt:{cmd:GEN}}generate without ={p_end}
+{synopt:{cmd:TYPO}}probable misspelling{p_end}
+{synopt:{cmd:UNKNOWN}}command not found{p_end}
+{synopt:{cmd:OPTSPELL}}option spelling{p_end}
+{synopt:{cmd:OPTARG}}option without its argument{p_end}
+{syntab:The code runs, but the result may be wrong}
+{synopt:{cmd:MISS}}missing passes > or >={p_end}
+{synopt:{cmd:OVERWRITE}}missing inputs erase a value{p_end}
+{synopt:{cmd:FALLBACK}}missing original blocks a fallback{p_end}
+{synopt:{cmd:DUPVAR}}variable generated twice{p_end}
+{synopt:{cmd:DUP}}duplicates drop, force{p_end}
+{synopt:{cmd:MERGE}}merge m:m{p_end}
+{synopt:{cmd:MERGEVAR}}merge indicator already exists{p_end}
+{synopt:{cmd:RESHAPE}}reshape without i(){p_end}
+{synopt:{cmd:PRESERVE}}preserve twice{p_end}
+{synopt:{cmd:VCE}}two variance estimators{p_end}
+{synopt:{cmd:OVERLAP}}recodes overlap{p_end}
+{synopt:{cmd:DUPTEST}}same test twice{p_end}
+{synopt:{cmd:ZEROFLAG}}missing category becomes 0{p_end}
+{synopt:{cmd:UNITS}}fallback in another unit{p_end}
+{synopt:{cmd:SCALE}}ratio beside a percentage{p_end}
+{synopt:{cmd:BOUNDARY}}rounding above 100 percent{p_end}
+{synopt:{cmd:WHOLE}}strict cutoff drops whole units{p_end}
+{synopt:{cmd:WEIGHT0}}zero weight on a missing value{p_end}
+{synopt:{cmd:KEYORDER}}key compared before its suffix{p_end}
+{synopt:{cmd:CODEORDER}}response code erased by cleanup{p_end}
+{synopt:{cmd:USERPATH}}path inside a user profile{p_end}
+{synopt:{cmd:ENCODING}}garbled characters{p_end}
+{synopt:{cmd:LABEL80}}label over 80 characters{p_end}
+{syntab:Notes}
+{synopt:{cmd:SSC}}known package, not installed{p_end}
+{synopt:{cmd:BUNDLED}}also ships with the project{p_end}
+{synopt:{cmd:LANG}}embedded block skipped{p_end}
+{synopt:{cmd:EXIT}}lines after exit not checked{p_end}
+{synopt:{cmd:LIMIT}}size limit reached{p_end}
+{synopt:{cmd:IGNORE}}unknown code in an ignore comment{p_end}
+{syntab:Across files and metadata, with doai scan}
+{synopt:{cmd:CODEGAP}}category missing from a mapping{p_end}
+{synopt:{cmd:CODEMEAN}}categories change meaning{p_end}
+{synopt:{cmd:COUNTBASE}}count and estimate weights differ{p_end}
+{synopt:{cmd:DOUBLEBASE}}share applied twice{p_end}
+{synopt:{cmd:EMPTYAND}}condition no case can meet{p_end}
+{synopt:{cmd:MEDWEIGHT}}rescaled weights and medians{p_end}
+{synopt:{cmd:PAIRGAP}}break in paired categories{p_end}
+{synopt:{cmd:PCTAMOUNT}}units of a percentage product{p_end}
+{synopt:{cmd:PCTFALL}}fraction mixed with percentages{p_end}
+{synopt:{cmd:SPECIALUSE}}response code used after cleanup{p_end}
+{synopt:{cmd:ZEROCASE}}zero has no branch{p_end}
+{synopt:{cmd:FLOWLIMIT}}project limit reached{p_end}
+{synopt:{cmd:HASH}}checksum differs{p_end}
+{synopt:{cmd:HASHREAD}}file not verified{p_end}
+{synopt:{cmd:HASHROW}}manifest row not valid{p_end}
+{synopt:{cmd:ABSENT}}listed files absent{p_end}
+{synoptline}
 
 {marker privacy}{...}
 {title:AI and privacy}
@@ -719,8 +885,9 @@ available when offline. No packages are installed or upgraded.{p_end}
 {pstd}
 {cmd:check} returns scalars {cmd:r(issues)} for all findings including
 {cmd:r(notes)}, {cmd:r(errors)}, {cmd:r(warnings)} and {cmd:r(lines)} for physical
-lines including a final empty editor line. A successful check can have
-findings. {cmd:check} and {cmd:status} return scalar {cmd:r(running)}
+lines including a final empty editor line. {cmd:r(ignored)} counts
+findings left out by a comment or {cmd:ignore()}, for {cmd:check} and
+{cmd:scan}. A successful check can have findings. {cmd:check} and {cmd:status} return scalar {cmd:r(running)}
 equal to 1 when the selected panel is open and 0 otherwise.{p_end}
 
 {pstd}

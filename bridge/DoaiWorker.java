@@ -1,6 +1,7 @@
 import java.io.*;
 import java.nio.file.*;
 import java.util.*;
+import java.util.concurrent.TimeUnit;
 import java.util.jar.*;
 
 /**
@@ -34,8 +35,33 @@ public final class DoaiWorker extends ClassLoader {
         byte[] b=contents.get(name);
         return b==null?super.getResourceAsStream(name):new ByteArrayInputStream(b);
     }
+    private static void remove(Path folder){
+        for(String name:new String[]{"DoaiBridge.class","DoaiWorker.class","owner",""})
+            try{Files.deleteIfExists(folder.resolve(name));}catch(IOException ignored){}
+    }
+    /** Stata can load the bridge from this folder at any time while it is open, for example after "discard". */
+    private static void clean(Path folder,ProcessHandle stata){
+        try{stata.onExit().get(5,TimeUnit.SECONDS);}catch(Exception stillOpen){return;}
+        remove(folder);
+    }
+    /** Remove folders of Stata sessions that ended while no worker was running. */
+    private static void sweep(Path temp){
+        try(DirectoryStream<Path> old=Files.newDirectoryStream(temp,"*-doai-bridge")){
+            for(Path folder:old)try{
+                long stata=Long.parseLong(Files.readString(folder.resolve("owner")));
+                if(ProcessHandle.of(stata).isEmpty())remove(folder);
+            }catch(IOException|RuntimeException unknown){}
+        }catch(IOException|RuntimeException unavailable){}
+    }
     public static void main(String[] args)throws Exception{
-        if(args.length!=1||ProcessHandle.current().parent().orElseThrow().pid()!=Long.parseLong(args[0]))return;
+        ProcessHandle stata=ProcessHandle.current().parent().orElseThrow();
+        if(args.length!=1||stata.pid()!=Long.parseLong(args[0]))return;
+        Path folder=Path.of(System.getProperty("java.class.path")).toAbsolutePath();
+        if(folder.getFileName().toString().endsWith("-doai-bridge")){
+            Files.writeString(folder.resolve("owner"),args[0]);
+            Runtime.getRuntime().addShutdownHook(new Thread(()->clean(folder,stata)));
+            Thread tidy=new Thread(()->sweep(folder.getParent()));tidy.setDaemon(true);tidy.start();
+        }
         Path packagePath=Path.of(new DataInputStream(System.in).readUTF());
         DoaiWorker loader=new DoaiWorker(packagePath);
         Thread.currentThread().setContextClassLoader(loader);

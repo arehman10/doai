@@ -4,7 +4,8 @@ import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.*;
+import java.util.function.Supplier;
 import java.util.regex.*;
 import java.util.stream.Collectors;
 import static doai.Json.*;
@@ -13,6 +14,8 @@ import static doai.Json.*;
 final class Library {
     static final String[] TAGS={"Base","Site","Personal","Plus","Oldplace"};
     static final String BASE="about ado append args assert by bysort capture cd clear cls cmdlog compress confirm constraint continue copy count data datasignature describe di dir discard display do drop edit else encode end erase error estimates exit expand export file for foreach forvalues frame frames generate gettoken global graph help if import include infile infix input inspect isid keep label levelsof list local log macro mark markout marksample mata matrix merge mkdir more noisily order pause post postclose postfile predict preserve program putmata python quietly recast recode regress rename replace reshape restore return run save scalar search set shell sleep sort split sreturn summarize syntax sysdir sysuse tabulate tempname tempfile tempvar timer tokenize trace translate type use version view viewsource webuse which while window winexec browse codebook duplicates egen destring tostring assert correlate contract collapse logit logistic probit margins xtset xtreg tabstat test tabdisp twoway tsset svy mixed keep egen rmdir doedit doai net ssc table collect recast format findfile findit format putexcel factor histogram quietly noi noisily regress scatter egen unab xtdescribe estat help xeq sem gsem anova ivregress ivprobit poisson encode decode ereturn replace quietly drawnorm lowess pca tab1 tab2 tabulate summarize xi stset stcox mi mean proportion preserve restore infix recode recast tostring fillin adopath discard java javacall set trace scalars display ereturn noisily forvalues bysort frame postutil ttest data _on_colon_parse as in end doai";
+    /** Built-in commands with no help file. Each name was confirmed with which in Stata 19.5. */
+    static final String INTERNAL="__rm_dir _absorb_terms _alias_not_allowed _anovaparse _anovatest _append _asis _at_strip_contrast _b_term_info _bcalendar _byobs _check_eclass _clogit _clogit_lf _cls _cluster _clustermat _cnreg _dialog _dta_verifyfmt _dyntext _exact_msa _fevdstd _fv_term_info _fvonlyparse _fvparse _gedi _huber _kalman1 _ktau _label _makecns _manova _manovatest _manovatest10 _merge _mlmatbysum _ms_dzb_dx _ms_means _ms_omit_unset _ms_setvalues _msparse _nptrend_jt _ologit _oprobit _order _permute _post_fvinfo _put_coef_table _putdocx_textblock_append _putdocx_textblock_begin _qcd _qsort _reg_to_anova _regress _rotate_mat _search _sfevdstd _strip_contrast _svy _test _tobit _unabcmd _varfstd _view _xta2 _xtwhw _xtzv _xtzw _zipfile factor_cmd8 gdi rotate_cmd8 score_cmd8 unopvarlist q subwin lo whic tempfil insh inshe inshee";
     static final Set<String> COMMON=new HashSet<>(List.of(BASE.split(" ")));
     static final Map<String,String> ABBR=new HashMap<>(),HINTS=new HashMap<>();
     static {
@@ -77,17 +80,23 @@ final class Library {
     final List<Path> roots;
     final long created=System.nanoTime();
     final Map<String,Object> sources;
-    Library(List<Path> dirs,String version,Map<String,Object> catalog){
+    Library(List<Path> dirs,String version,Map<String,Object> catalog){this(dirs,version,()->catalog);}
+    /** Read the folders and the public index at the same time. The order of the folders decides which copy wins. */
+    private Library(List<Path> dirs,String version,Supplier<Map<String,Object>> index){
         this.version=version;roots=List.copyOf(dirs);
+        var reading=CompletableFuture.supplyAsync(index,Background.IO);
+        List<Path> folders=new ArrayList<>();List<String> labels=new ArrayList<>();
         for(int i=0;i<Math.min(dirs.size(),TAGS.length);i++){
             Path dir=dirs.get(i);
             if(!Files.isDirectory(dir))continue;
-            final String label=TAGS[i];
-            scan(dir,label);
+            folders.add(dir);labels.add(TAGS[i]);
             try(DirectoryStream<Path> sub=Files.newDirectoryStream(dir,"?")){
-                for(Path p:sub)if(Files.isDirectory(p,LinkOption.NOFOLLOW_LINKS))scan(p,label);
-            }catch(IOException|SecurityException ignored){}
+                for(Path p:sub)if(Files.isDirectory(p,LinkOption.NOFOLLOW_LINKS)){folders.add(p);labels.add(TAGS[i]);}
+            }catch(IOException|DirectoryIteratorException|SecurityException ignored){}
         }
+        List<List<Path>> files=folders.parallelStream().map(Library::names).collect(Collectors.toList());
+        for(int i=0;i<files.size();i++)scan(files.get(i),labels.get(i));
+        Map<String,Object> catalog=reading.join();
         sources=map(catalog.getOrDefault("sources",Map.of()));
         for(var e:map(catalog.getOrDefault("packages",Map.of())).entrySet()){
             String name=lower(e.getKey());
@@ -96,42 +105,47 @@ final class Library {
             if(!value.isEmpty()) community.merge(name,value,(a,b)->a.equals(b)?a:a+", "+b);
         }
         date=str(catalog.get("date"));
+        all.addAll(List.of(INTERNAL.split(" ")));
         for(Object x:list(catalog.get("canonical")))commands.add(lower(str(x)));
         for(Object x:list(catalog.get("forms")))all.add(lower(str(x)));
         commands.addAll(ado.keySet());all.addAll(commands);all.addAll(help.keySet());all.addAll(aliases.keySet());
         for(String x:commands)if(!x.startsWith("_")&&NAME.matcher(x).matches()&&!ABBR.containsKey(x))suggested.add(x);
         topics.addAll(all);topics.addAll(community.keySet());
     }
-    Library(List<Path> dirs,String version){this(dirs,version,Catalogue.local());}
-    private void scan(Path dir,String label){
-        try(DirectoryStream<Path> stream=Files.newDirectoryStream(dir)){
-            for(Path p:stream){
-                String raw=p.getFileName().toString();int dot=raw.lastIndexOf('.');
-                // The directory stream already lists names. Stat only files that are actually read.
-                if(dot<=0)continue;
-                String name=lower(raw.substring(0,dot)),ext=lower(raw.substring(dot));
-                switch(ext){
-                    case ".ado":case ".plugin":ado.putIfAbsent(name,raw.substring(0,dot));break;
-                    case ".sthlp":case ".hlp":
-                        help.putIfAbsent(name,p);tag.putIfAbsent(name,label);break;
-                    case ".mata":case ".ihlp":all.add(name);break;
-                    case ".maint":
-                        if(name.endsWith("help_alias")){
-                            for(String l:head(p,500000).split("\\R")){
-                                String[] pair=PARTS.split(lower(l).strip(),3);
-                                if(pair.length>=2&&NAME.matcher(pair[0]).matches())aliases.putIfAbsent(pair[0],pair[1].split("#",2)[0]);
-                            }
+    Library(List<Path> dirs,String version){this(dirs,version,Catalogue::local);}
+    private static List<Path> names(Path dir){
+        List<Path> out=new ArrayList<>();
+        try(DirectoryStream<Path> stream=Files.newDirectoryStream(dir)){for(Path p:stream)out.add(p);}
+        catch(IOException|DirectoryIteratorException|SecurityException ignored){}
+        return out;
+    }
+    private void scan(List<Path> files,String label){
+        for(Path p:files){
+            String raw=p.getFileName().toString();int dot=raw.lastIndexOf('.');
+            // The directory stream already lists names. Stat only files that are actually read.
+            if(dot<=0)continue;
+            String name=lower(raw.substring(0,dot)),ext=lower(raw.substring(dot));
+            switch(ext){
+                case ".ado":case ".plugin":ado.putIfAbsent(name,raw.substring(0,dot));break;
+                case ".sthlp":case ".hlp":
+                    help.putIfAbsent(name,p);tag.putIfAbsent(name,label);break;
+                case ".mata":case ".ihlp":all.add(name);break;
+                case ".maint":
+                    if(name.endsWith("help_alias")){
+                        for(String l:head(p,500000).split("\\R")){
+                            String[] pair=PARTS.split(lower(l).strip(),3);
+                            if(pair.length>=2&&NAME.matcher(pair[0]).matches())aliases.putIfAbsent(pair[0],pair[1].split("#",2)[0]);
                         }
-                        break;
-                    case ".key":
-                        if(label.equals("Base")){
-                            Matcher m=KEY.matcher(head(p,200000));while(m.find())all.add(lower(m.group(1)));
-                        }
-                        break;
-                    default:break;
-                }
+                    }
+                    break;
+                case ".key":
+                    if(label.equals("Base")){
+                        Matcher m=KEY.matcher(head(p,200000));while(m.find())all.add(lower(m.group(1)));
+                    }
+                    break;
+                default:break;
             }
-        }catch(IOException|DirectoryIteratorException|SecurityException ignored){}
+        }
     }
     static String head(Path p,int n){
         if(p==null||!Files.isRegularFile(p,LinkOption.NOFOLLOW_LINKS))return "";

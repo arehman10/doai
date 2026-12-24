@@ -224,7 +224,7 @@ public final class Tests {
         Path project=Files.createDirectory(tmp.resolve("project"));
         Path child=Files.createDirectory(project.resolve("sub folder"));
         Path file=Files.writeString(child.resolve("run, two.do"),"gen x == 1\ncount if x = 1");
-        Files.writeString(project.resolve("=1+1.do"),"gen x = 1\ncount if x > 0");
+        Files.writeString(project.resolve("=1+1.do"),"gen x = 1\ncount if age > 0");
         Files.writeString(project.resolve("unused.dta"),"count if x = 3");
         Files.writeString(project.resolve("notes.md"),"gen x == 3");
         Files.writeString(project.resolve("clean.ADO"),"display 1");
@@ -273,7 +273,7 @@ public final class Tests {
             Files.writeString(demo,"{synopt:{opt d:etail}}more{p_end}\n{synopt:{opt mean:only}}mean{p_end}");
             Files.writeString(reg,"{synopt:{opt vce(vcetype)}}variance{p_end}");
             db=new Library(List.of(root),"17");
-            placement();core();logic(root);CommandTests.run(root);tutorial();batch(root);ProjectTests.run(root);AgentTests.run(root);ReplyTests.run();
+            placement();core();logic(root);CommandTests.run(root);tutorial();batch(root);ProjectTests.run(root);AgentTests.run(root);ReplyTests.run();ReleaseTests.run(root);
             if(List.of(args).contains("history"))AgentTests.history(root);
             if(List.of(args).contains("bench")){
                 bench(db,1000,false);bench(db,10000,false);bench(db,10000,true);

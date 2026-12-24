@@ -9,6 +9,7 @@ import java.util.regex.*;
  * Only inspect simple forms. Unknown macros, joins and conditional branches are not evidence.
  */
 final class Logic {
+    static void ready(){}
     static Pattern rx(String r){return Pattern.compile(r,Pattern.CASE_INSENSITIVE);}
     static final String V="[a-zA-Z_]\\w{0,31}+";
     static final Pattern LABEL=rx("^lab(?:el)?\\s+v(?:a(?:r(?:i(?:a(?:b(?:l(?:e)?)?)?)?)?)?)?\\s+"+V+"\\s+(~)");
@@ -21,6 +22,8 @@ final class Logic {
     static final Pattern QUAL=rx("\\s+if\\s++");
     static final Pattern SIMPLE=Pattern.compile("[\\w.() +*/\\t\\-]++");
     static final Pattern FN=Pattern.compile("(?<!\\w)"+V+"\\s*+\\(");
+    /** These return missing for a missing argument, so ln(wage) if wage > 0 is already safe. */
+    static final Pattern PASSES=Pattern.compile("(?<!\\w)(?:ln|log|log10|ln1p|exp|sqrt|abs|int|floor|ceil|round|trunc|sign|logit|invlogit)\\s*\\(");
     static final Pattern UPPER=Pattern.compile("(?<![\\w.$`])("+V+")\\s*+(?:<|[!~]=\\s*+\\.)");
     static final Pattern MISSFN=rx("\\b(?:mi(?:ssing)?|inrange)\\s*\\(([^()]*)\\)");
     static final Pattern ARG=Pattern.compile(V);
@@ -154,7 +157,7 @@ final class Logic {
         direct=source=percent=lastTarget=lastKey=lastValue=converted=part=factor=missingVar="";
         lastList=Set.of();
     }
-    void context(int pos,String s,String cmd,boolean macro){
+    void context(int pos,String s,String cmd,boolean macro,Guards.Note note){
         scale(pos,s,cmd,macro);
         strings(pos,s,cmd);
         if(cmd.equals("ssc")){
@@ -180,20 +183,20 @@ final class Logic {
         }else lastList=Set.of();
         if(cmd.equals("generate")||cmd.equals("replace")){
             if(cmd.equals("replace")&&!converted.isEmpty()){
-                Matcher m=Checks.ASSIGN.matcher(s);
-                if(m.find()&&converted.equals(m.group(2))){
-                    String expression=m.group(4);Matcher ifs=QUAL.matcher(expression);
+                var a=note.assign();
+                if(a!=null&&converted.equals(a.target)){
+                    String expression=a.value;Matcher ifs=QUAL.matcher(expression);
                     if(ifs.find()&&expression.substring(0,ifs.start()).strip().equals(part))
-                        check.warn(pos+m.start(4),pos+m.start(4)+part.length(),"UNITS","A fallback may change the unit",
+                        check.warn(pos+a.from,pos+a.from+part.length(),"UNITS","A fallback may change the unit",
                             "Line "+convertLine+" divided "+part+" by "+factor+" when creating "+converted+". This branch uses it directly. Check whether it needs the same conversion.",part+" / "+factor);
                 }else converted="";
             }else{
                 converted="";
                 if(s.indexOf('+')>=0&&s.indexOf('/')>=0){
-                    Matcher m=Checks.ASSIGN.matcher(s);
-                    if(m.find()){
-                        Matcher conv=CONVERT.matcher(m.group(4));
-                        if(conv.find()){converted=m.group(2);part=conv.group(2);factor=conv.group(3);convertLine=doc.line(pos);}
+                    var a=note.assign();
+                    if(a!=null){
+                        Matcher conv=CONVERT.matcher(a.value);
+                        if(conv.find()){converted=a.target;part=conv.group(2);factor=conv.group(3);convertLine=doc.line(pos);}
                     }
                 }
             }
@@ -268,7 +271,7 @@ final class Logic {
                 target=a.group(2);Matcher q=QUAL.matcher(s).region(a.start(4),s.length());
                 if(q.find()){
                     qualifier=q.start();String value=s.substring(a.start(4),qualifier).strip();
-                    if(SIMPLE.matcher(value).matches()&&!FN.matcher(value).find())expression=value;
+                    if(SIMPLE.matcher(value).matches()&&!FN.matcher(PASSES.matcher(value).replaceAll("(")).find())expression=value;
                 }
             }
         }
@@ -289,20 +292,20 @@ final class Logic {
             if(v.length()>64||special.contains(v)||variables.contains(v))continue;
             boolean propagate=qualifier>=0&&m.start()>qualifier&&includes(expression,v);
             if(propagate&&(!replacing||fill))continue;
-            if(guarded(s,v))continue;
+            if(guarded(s,v)||check.guards.safe(v))continue;
             if(variables.isEmpty()){
                 from=pos+m.start();to=pos+m.end();advice=m.group()+" & !missing("+v+")";
             }
             variables.add(v);overwrites|=propagate;
         }while(m.find());
         if(variables.isEmpty())return;
-        String names=String.join(", ",variables);
+        String names=String.join(", ",variables),earlier=check.guards.history(variables.iterator().next());
         if(names.length()>160)names=names.substring(0,157)+"…";
         if(overwrites)check.warn(from,to,"OVERWRITE","Missing inputs can overwrite existing values",
-            "A numeric missing value passes this comparison. Missing arithmetic can then erase an existing "+target+". Check "+names+" before replacing it.",
+            "A numeric missing value passes this comparison. Missing arithmetic can then erase an existing "+target+". Check "+names+" before replacing it."+earlier,
             variables.size()==1?advice:"");
         else check.warn(from,to,"MISS","Missing values pass this test",
-            "Stata treats numeric missing values as larger than finite numbers. Decide whether to exclude missing values of "+names+" or leave the result missing.",
+            "Stata treats numeric missing values as larger than finite numbers. Decide whether to exclude missing values of "+names+" or leave the result missing."+earlier,
             variables.size()==1?advice:"");
     }
 }

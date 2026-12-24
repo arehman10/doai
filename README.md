@@ -1,6 +1,6 @@
 # DoAI for Stata
 
-**Java edition · 1.0.0 beta 7**
+**Version 1.0.0**
 
 DoAI checks a Stata do-file while you type. It marks likely problems on their lines, suggests a next command and lets you ask a signed-in coding agent for help. You can check a whole folder locally without opening an editor or running the scripts.
 
@@ -8,7 +8,7 @@ The package runs with Stata’s Java runtime, ado and Mata. **No Python installa
 
 ## Install in Stata
 
-For a **new installation**, paste the first command into the Command window as one line.
+Paste the command into Stata's Command window as one line.
 
 ```stata
 net install doai, from("https://raw.githubusercontent.com/arehman10/doai/main/")
@@ -17,7 +17,9 @@ h doai
 doai demo
 ```
 
-**Upgrading from an earlier beta?** Save any drafts and stop the old panel with `doai stop`. For a copy installed with `net install`, remove the old registration **before** installing the new version. Using `replace` alone can leave duplicate entries in Stata, even between Java releases.
+Once the package is listed on SSC, `ssc install doai` installs it too.
+
+**Upgrading from a beta?** Save any drafts and stop the old panel with `doai stop`. Remove the old registration **before** installing the new version. Using `replace` alone can leave duplicate entries in Stata.
 
 ```stata
 which doai
@@ -40,11 +42,11 @@ For offline installation, extract the source ZIP and pass the full path of the f
 4. Put the cursor on the blank line above `count`. Choose **Insert** to accept the next-line suggestion or keep typing. Use Undo to remove an insertion.
 5. Run the whole practice file. Stata skips the puzzle, preserves your data, builds 12 car listings and restores your data after section 8. Six of the ten priced cars cost at least 10,000. Try a cutoff of 13,000 in a copy to get three of ten. The ten sections also cover grouped summaries, loops, percentages, special responses, weighted samples, panel layouts and project checks.
 
-You can run the worked examples directly from Stata. Run the entire file so `preserve` runs before `clear` and `restore` brings your data back.
+You can save the practice file under your own name and run the worked examples. Run the entire file so `preserve` runs before `clear` and `restore` brings your data back.
 
 ```stata
-findfile doai_practice.do
-do "`r(fn)'"
+doai demo, saving("cars.do")
+do "cars.do"
 ```
 
 For a loop such as `forval x = 1 2 3{`, Stata expects a range with a slash or a step. The checker also recognizes a separate display-style error on the next line. Try this correction.
@@ -71,6 +73,25 @@ Open a blank do-file with DoAI running. Type these examples and look at **Checks
 | `zzq` or `zzqnofind` | Each unrecognized command name | Check `which zzq` or `which zzqnofind` in Stata. A custom command can be missing from DoAI’s index. |
 
 The editor gives you a moment to finish the current word. Try adding `gen br = 1` above `br br`. The second word now refers to a variable that DoAI can see, and the warning disappears. Two `br` commands on separate lines are separate statements. The checker does not inspect the dataset in memory or run code. Names found only in the community index get a package note. See `h doai##commands` for the walkthrough.
+
+## Accept a finding you have checked
+
+DoAI reads the code above a comparison. `keep if income > 5000` is flagged on its own, because a missing income also passes the test. After `assert !missing(income)` it is not flagged. It is flagged again if a line in between can bring missing values back, such as `replace income = . if income < 0` or a `merge`.
+
+When you know that a line is right for a reason DoAI cannot see, say so beside it. The text after the code is for your readers.
+
+```stata
+keep if income > 5000   // doai: ignore MISS (checked in clean.do)
+```
+
+| Where you write it | What it covers |
+| --- | --- |
+| `// doai: ignore MISS` at the end of a line | That command |
+| `* doai: ignore MISS UNKNOWN` on its own line | The next command |
+| `* doai: ignore-file UNKNOWN` anywhere | The whole file |
+| `doai check using "a.do", ignore(MISS)` | This report. `doai scan` has the same option. |
+
+Each finding shows its rule code. `h doai##rules` lists all of them, and `r(ignored)` counts what was left out.
 
 ## Work with existing files
 
@@ -110,7 +131,7 @@ doai scan using "dofiles", saving("review.csv")
 return list
 ```
 
-The scan checks UTF-8 `.do` and `.ado` files in nested folders, with a 4 MiB limit per file. `r(files)` counts checked scripts and `r(skipped)` reports unreadable or unsupported entries. Omit `saving()` for a summary only. The optional UTF-8 CSV uses a new filename and includes the file, line, column, severity, rule, title and detail. It may include private names. Keep reports with the project.
+The scan checks UTF-8 `.do` and `.ado` files in nested folders, with a 4 MiB limit per file. `r(files)` counts checked scripts and `r(skipped)` reports unreadable or unsupported entries. Omit `saving()` for a summary only. The optional UTF-8 CSV includes the file, line, column, severity, rule, title and detail. Use `saving("review.csv", replace)` to overwrite an earlier report. It may include private names. Keep reports with the project.
 
 Checks cover common syntax and option mistakes, malformed loops, missing-value comparisons, overlapping recodes, merge indicators, variable labels and some calculations that mix units or lose information. They cannot prove that output is correct. Macro expansion, datasets, custom commands and survey definitions can change the meaning of code. The full scan compares common calculations, weights and mappings across related files. The editor checks the current document. Both skip embedded languages and inline data blocks. Try `h doai##scan` for examples you can reproduce.
 
@@ -160,9 +181,9 @@ java Build.java test
 java Build.java test bench history verify
 ```
 
-The first command builds the JAR after offline tests. The second includes synthetic timing and encrypted history tests and compares the build with the shipped JAR. Byte comparison requires the same JDK, sources and resources. The published build uses Stata’s Windows Zulu JDK 21.0.13 and targets Java 11. History tests need a file system that permits an owner-only key. Neither test contacts an AI provider.
+The first command builds the JAR after offline tests. The second includes synthetic timing and encrypted history tests and compares the build with the shipped JAR. Byte comparison requires the same JDK, sources and resources. The published build uses Stata’s Windows Zulu JDK 21.0.13.1 and targets Java 11. History tests need a file system that permits an owner-only key. Neither test contacts an AI provider.
 
-The net package installs four files. The JAR contains the Java bridge, checker, interfaces, agent, public index and practice resource. The Stata command temporarily extracts two launcher classes. The worker uses the same Java runtime, loads the package into memory, releases the installed JAR and communicates over a private pipe. There is no listening port. See `files/doai.sthlp` for all 16 examples.
+The net package installs four files. The JAR contains the Java bridge, checker, interfaces, agent, public index and practice resource. The Stata command temporarily extracts two launcher classes. The worker uses the same Java runtime, loads the package into memory, releases the installed JAR and communicates over a private pipe. There is no listening port. See `files/doai.sthlp` for all 17 examples.
 
 ## Author
 

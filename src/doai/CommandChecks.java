@@ -87,12 +87,12 @@ final class CommandChecks {
             while(word.find())remember(word.group());
         }
     }
-    void observe(String cmd,String s,String target){
+    void observe(String cmd,String s,String target,Guards.Note note){
         if(target!=null){remember(target);return;}
         switch(cmd){
             case "generate":case "egen":case "replace":case "clonevar":{
-                Matcher m=Checks.ASSIGN.matcher(s);
-                if(m.find()&&m.group(3).equals("="))remember(m.group(2));
+                var a=note.assign();
+                if(a!=null&&a.sign.equals("="))remember(a.target);
                 break;
             }
             case "rename":case "ren":case "rena":case "renam":{

@@ -193,7 +193,7 @@ final class ChecksPane extends JPanel {
         @Override public Component getListCellRendererComponent(JList<? extends Finding> list,Finding f,int n,boolean selected,boolean focus){
             Color accent=color(f.level);setBackground(selected?tint(f.level):PAPER);
             setBorder(new CompoundBorder(new MatteBorder(0,3,1,0,selected?accent:BORDER),inset(2,9)));
-            meta.setText("Line "+f.line+"     "+f.level.label()+(f.code.equals("AI")?"   ·   Agent":""));
+            meta.setText("Line "+f.line+"     "+f.level.label()+"   ·   "+(f.code.equals("AI")?"Agent":f.code));
             meta.setForeground(accent);title.setText(f.title);return this;
         }
     }

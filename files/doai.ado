@@ -1,4 +1,4 @@
-*! version 1.0.0 beta 7   15dec2026   Attique Ur Rehman
+*! version 1.0.0   24dec2026   Attique Ur Rehman
 program define doai, rclass
     version 17
     // Default to a live connection to the current Do-file Editor.
@@ -6,7 +6,7 @@ program define doai, rclass
     local action = lower("`action'")
     if inlist("`action'", "", ",", "using") local action watch
     else local 0 `"`macval(rest)'"'
-    syntax [using/] [, Provider(string) PORTABLE SAVing(string) MANifest(string) ROOT(string) DICTionary(string) QUICK]
+    syntax [using/] [, Provider(string) PORTABLE SAVing(string asis) MANifest(string) ROOT(string) DICTionary(string) QUICK IGNore(string)]
     if "`action'" == "audit" local action scan
     if "`action'" == "portable" {
         local action watch
@@ -14,7 +14,9 @@ program define doai, rclass
     }
     if "`c(os)'" != "Windows" local portable portable
     local provider = lower("`provider'")
-    if !inlist("`action'", "watch", "review", "predict", "check", "status", "stop", "menu", "demo", "scan") & !inlist("`action'", "help", "history", "library", "refresh", "dock", "float", "next", "previous", "agent") & !inlist("`action'", "side", "bottom") {
+    if !inlist("`action'", "watch", "review", "predict", "check", "status", "stop", "menu", "demo", "scan") & ///
+        !inlist("`action'", "help", "history", "library", "refresh", "dock", "float", "next", "previous", "agent") & ///
+        !inlist("`action'", "side", "bottom") {
         display as error "Unknown action. Type help doai for examples."
         exit 198
     }
@@ -31,8 +33,16 @@ program define doai, rclass
         exit 198
     }
 
-    if "`action'" != "scan" & `"`macval(saving)'"' != "" {
-        display as error "Use saving() with doai scan using a folder or source file."
+    local replace
+    if `"`macval(saving)'"' != "" {
+        if !inlist("`action'", "scan", "demo") {
+            display as error "Use saving() with doai scan or doai demo."
+            exit 198
+        }
+        doai_saving `macval(saving)'
+    }
+    if "`ignore'" != "" & !inlist("`action'", "check", "scan") {
+        display as error "Use ignore() with doai check or doai scan. In a do-file, write // doai: ignore CODE."
         exit 198
     }
     local meta = (`"`macval(manifest)'"' != "" | `"`macval(root)'"' != "" | `"`macval(dictionary)'"' != "")
@@ -103,11 +113,12 @@ program define doai, rclass
             exit 198
         }
     }
-    local bridge `"`c(sysdir_stata)'utilities/jar"'
     quietly findfile doai.jar
     local jar `"`r(fn)'"'
     local ver "`c(stata_version)'"
     local pwd `"`c(pwd)'"'
+    // The file can also sit in the working folder, where findfile gives ./doai.jar.
+    if substr(`"`jar'"', 1, 1) == "." local jar `"`pwd'/`jar'"'
     foreach dir in base site personal plus oldplace {
         local `dir' `"`c(sysdir_`dir')'"'
     }
@@ -115,6 +126,19 @@ program define doai, rclass
     // No text from the editor is evaluated as a Stata command.
     tempfile report
     local worker 0
+    if "`action'" == "demo" & `"`macval(saving)'"' != "" {
+        doai_folder folder -doai
+        capture noisily {
+            doai_unzip `"`jar'"' `"`folder'"' doai_practice.do
+            quietly copy `"`folder'/doai_practice.do"' `"`macval(saving)'"', `replace'
+        }
+        local rc = _rc
+        capture erase `"`folder'/doai_practice.do"'
+        capture rmdir `"`folder'"'
+        if `rc' exit `rc'
+        display as text "Practice file saved as " as result `"`macval(saving)'"'
+        exit
+    }
     if "`action'" == "demo" & "`portable'" == "" {
         capture quietly java query
         local jver "`r(version)'"
@@ -122,66 +146,97 @@ program define doai, rclass
             if real(regexs(1)) < 21 local portable portable
         }
         if "`portable'" == "" {
-            quietly findfile doai_practice.do
-            local template `"`r(fn)'"'
-            tempfile example
-            local folder `"`example'-doai"'
-            mkdir `"`folder'"'
-            copy `"`template'"' `"`folder'/practice.do"'
+            doai_folder folder -doai
+            doai_unzip `"`jar'"' `"`folder'"' doai_practice.do
+            copy `"`folder'/doai_practice.do"' `"`folder'/practice.do"'
+            erase `"`folder'/doai_practice.do"'
             doedit `"`folder'/practice.do"'
         }
     }
-    // Extract two small launchers. Stata loads them from a temporary
-    // directory and leaves the package JAR free for net install, replace.
-    tempfile staging
-    local dir `"`staging'-doai-bridge"'
-    nobreak {
-        mkdir `"`dir'"'
-        quietly cd `"`dir'"'
-        capture quietly unzipfile `"`jar'"', ifilter("(^Doai(Bridge|Worker)[.]class$)")
-        local jrc = _rc
-        quietly cd `"`pwd'"'
-        if !`jrc' {
-            capture noisily javacall DoaiBridge send, classpath("`dir'")
-            local jrc = _rc
-        }
-        capture erase `"`dir'/DoaiBridge.class"'
-        capture erase `"`dir'/DoaiWorker.class"'
-        capture rmdir `"`dir'"'
-    }
-    if `jrc' | "`worker'" == "0" {
-        display as error "DoAI could not start Stata's Java. See help doai##install."
-        exit 603
-    }
-    local ready 0
-    local polls = cond("`action'"=="scan", 120000, 1500)
-    forvalues i = 1/`polls' {
-        capture confirm file `"`report'"'
+    // The bridge stays in a temporary folder while Stata is open, so later
+    // calls skip the unzip step. Never name a folder without the class:
+    // until discard, Stata looks for it only in the first folder named.
+    local home
+    local again
+    local dir `"$DOAI_BRIDGE"'
+    if `"`dir'"' != "" {
+        capture confirm file `"`dir'/DoaiBridge.class"'
         if !_rc {
-            local ready 1
-            continue, break
+            local again 1
+            capture javacall DoaiBridge send, classpath("`dir'")
         }
-        if mod(`i',100) == 0 {
-            quietly javacall DoaiBridge alive, classpath("`bridge'")
-            if "`worker'" == "0" continue, break
+        if _rc local worker 0
+    }
+    if "`worker'" == "0" {
+        // Extract two small launchers. This leaves the package JAR free
+        // for net install, replace.
+        nobreak {
+            if "`again'" == "" doai_folder dir -doai-bridge
+            else capture mkdir `"`dir'"'
+            capture doai_unzip `"`jar'"' `"`dir'"' Doai(Bridge|Worker)[.]class
+            local jrc = _rc
+            if !`jrc' {
+                capture noisily javacall DoaiBridge send, classpath("`dir'")
+                local jrc = _rc
+            }
+            if `jrc' | "`worker'" == "0" | `"`home'"' != `"`dir'"' {
+                capture erase `"`dir'/DoaiWorker.class"'
+                if `"`home'"' == "" & !`jrc' & "`worker'" != "0" local home `"`dir'"'
+                else {
+                    capture erase `"`dir'/DoaiBridge.class"'
+                    capture rmdir `"`dir'"'
+                }
+            }
+            global DOAI_BRIDGE `"`home'"'
         }
-        sleep 5
+        if `jrc' | "`worker'" == "0" {
+            display as error "DoAI could not start Stata's Java. See help doai##install."
+            exit 603
+        }
+        local dir `"`home'"'
+    }
+    // Wait in short steps inside Java, so Break still works between them.
+    local ready 0
+    local polls = cond("`action'"=="scan", 6000, 80)
+    forvalues i = 1/`polls' {
+        capture quietly javacall DoaiBridge await, classpath("`dir'")
+        if _rc {
+            // An older bridge stays loaded after an update until Stata restarts.
+            sleep 100
+            capture confirm file `"`report'"'
+            local ready = !_rc
+        }
+        if `ready' | "`worker'" == "0" continue, break
     }
     if !`ready' {
         display as error "DoAI did not respond in time. Check java query and the package installation."
         exit 603
     }
     tempname fh
-    file open `fh' using `"`report'"', read text
+    capture file open `fh' using `"`report'"', read text
+    if _rc {
+        // A virus scanner can hold a new file for a moment.
+        sleep 200
+        file open `fh' using `"`report'"', read text
+    }
     file read `fh' header
     // Mata validates all numeric return values before Stata expands them.
-    mata: st_local("valid", strofreal((cols(tokens(st_local("header")))==8 | (st_local("action")=="scan" & cols(tokens(st_local("header")))==15)) & all(strtoreal(tokens(st_local("header"))) :< .)))
+    mata: st_local("valid", strofreal((anyof((8,9), cols(tokens(st_local("header")))) | (st_local("action")=="scan" & anyof((15,16), cols(tokens(st_local("header")))))) & all(strtoreal(tokens(st_local("header"))) :< .)))
     if "`valid'" != "1" {
         file close `fh'
         display as error "The DoAI report was incomplete. Please repeat the command."
         exit 498
     }
     tokenize "`header'"
+    // The last value is new in 1.0.0. An older bridge does not send it.
+    local words : word count `header'
+    local ignored
+    if inlist(`words', 9, 16) local ignored : word `words' of `header'
+    if "`ignored'" == "" & "`ignore'`replace'" != "" {
+        file close `fh'
+        display as error "Restart Stata to finish updating DoAI, then repeat the command."
+        exit 498
+    }
     file read `fh' row
     while r(eof) == 0 {
         if `"`macval(row)'"' != "" display as text _asis `"`macval(row)'"'
@@ -207,6 +262,57 @@ program define doai, rclass
         }
         else return scalar first = `7'
         return scalar check_ms = `8'/1000
+        if "`ignored'" != "" return scalar ignored = `ignored'
     }
     return scalar running = `6'
+end
+
+// Read "name" and "name, replace". The name can contain spaces.
+program define doai_saving
+    version 17
+    _parse comma file 0 : 0
+    syntax [, REPLACE]
+    gettoken name rest : file, quotes
+    if `"`macval(rest)'"' == "" local file `macval(file)'
+    else local file = strtrim(`"`macval(file)'"')
+    if `"`macval(file)'"' == "" {
+        display as error "Specify a filename in saving()."
+        exit 198
+    }
+    c_local saving `"`macval(file)'"'
+    c_local replace `replace'
+end
+
+// Make a temporary folder. Stata can offer the same name again while an
+// earlier folder is still in use, so try the next number.
+program define doai_folder
+    version 17
+    args result ending
+    tempfile base
+    local rc 693
+    forvalues i = 1/999 {
+        local path `"`base'-`i'`ending'"'
+        capture mkdir `"`path'"'
+        local rc = _rc
+        if !`rc' continue, break
+    }
+    if `rc' {
+        display as error "DoAI could not create a temporary folder."
+        exit `rc'
+    }
+    c_local `result' `"`path'"'
+end
+
+// Take named entries out of the package JAR and return to the user's folder.
+program define doai_unzip
+    version 17
+    args jar folder entry
+    local pwd `"`c(pwd)'"'
+    nobreak {
+        quietly cd `"`folder'"'
+        capture quietly unzipfile `"`jar'"', ifilter("(^`entry'$)") replace
+        local rc = _rc
+        quietly cd `"`pwd'"'
+    }
+    if `rc' exit `rc'
 end
