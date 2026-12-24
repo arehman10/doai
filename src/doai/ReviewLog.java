@@ -58,7 +58,8 @@ final class ReviewLog {
                 Map<String,Object> item=log.read(path);
                 String reply=str(item.get("response"));
                 message=str(item.get("document"))+"   ·   "+str(item.get("provider"))+"   ·   "+str(item.get("state"))+"\n"+
-                    str(item.get("time"))+"   ·   "+str(item.getOrDefault("model",item.get("requested_model")))+"\n"+
+                    str(item.get("time"))+"   ·   "+str(item.getOrDefault("model",item.get("requested_model")))+
+                    (str(item.get("requested_effort")).isEmpty()?"":"   ·   "+str(item.get("requested_effort"))+" effort requested")+"\n"+
                     str(item.get("scope"))+"\n\nReply\n\n"+(reply.isEmpty()?str(item.get("message")):reply)+
                     "\n\nRequest\n\n"+str(item.get("request"));
             }catch(Exception e){message="Could not verify or decrypt this record with the current user account.";}

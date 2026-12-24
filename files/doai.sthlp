@@ -1,5 +1,5 @@
 {smcl}
-{* version 1.0.0   24dec2026}{...}
+{* version 1.1.0   24dec2026}{...}
 {viewerjumpto "Quick start" "doai##start"}{...}
 {viewerjumpto "Worked examples" "doai##examples"}{...}
 {viewerjumpto "Repeated and unknown commands" "doai##commands"}{...}
@@ -217,6 +217,11 @@ In {bf:Conversation}, look for the Stata code block. Choose {bf:Copy}
 to copy just that code. The {bf:Suggested code} tab shows the main
 suggestion on its own. Check it before pasting it into your do-file.
 DoAI never runs a reply.{p_end}
+
+{pstd}
+For a harder question, choose {bf:High effort} or {bf:Extra high effort}
+beside the model before you choose {bf:Preview}. See
+{help doai##effort:Effort}.{p_end}
 
 {pstd}
 For a quick review preview, try {cmd:doai review, provider(claude)}.
@@ -666,6 +671,21 @@ starts with Codex unless you specify Claude. The default model comes
 from the CLI. Choose a specific model from the selector in Agent.
 The review shows the reported model name when available.{p_end}
 
+{marker effort}{...}
+{phang}
+{bf:Effort} is chosen beside the model in Agent. It sets how long the
+model may think before it answers. More effort takes longer and uses
+more of your plan. A new Agent window starts at low. The reply shows
+the effort DoAI asked for, because the clients do not report the one
+they used. DoAI stops waiting after the time below. {bf:Cancel} stops
+a review earlier.{p_end}
+
+{synoptset 22}{...}
+{synopt:{bf:Low effort}}3 minutes, for quick checks and Auto{p_end}
+{synopt:{bf:Medium effort}}10 minutes{p_end}
+{synopt:{bf:High effort}}20 minutes{p_end}
+{synopt:{bf:Extra high effort}}50 minutes, for long or difficult files{p_end}
+
 {marker checks}{...}
 {title:Live checks and suggestions}
 
@@ -844,8 +864,10 @@ with a blank question. Use {bf:Auto off} and confirm to allow future
 whole-tab requests without reviewing each prompt. After an edit,
 DoAI waits for 12 idle seconds, then sends at most once a minute
 and at most 10 times per activation. It needs the focused editor.
-Changing tabs or clients, pausing, closing Agent or a request failure
-stops automatic review. Cancellation may still count toward usage.{p_end}
+Changing tabs, clients or effort, pausing, closing Agent or a request
+failure stops automatic review. Low effort suits it best, because an
+edit made before the reply arrives makes the reply out of date.
+Cancellation may still count toward usage.{p_end}
 
 {pstd}
 Each request allows 160,000 source characters and a 1,200-character

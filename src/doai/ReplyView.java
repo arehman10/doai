@@ -173,7 +173,7 @@ final class ReplyView extends JPanel implements Scrollable {
         }
         JPanel header=box(9);
         header.add(tag(heading(a),TEAL,MINT),BorderLayout.WEST);
-        header.add(label(a.model,12,SLATE,false),BorderLayout.CENTER);
+        header.add(label(a.model+"   ·   "+a.effort,12,SLATE,false),BorderLayout.CENTER);
         if(!t.current)header.add(tag("Earlier version",AMBER,HONEY),BorderLayout.EAST);
         else if(!a.findings.isEmpty())header.add(label(a.findings.size()==1?"1 finding":a.findings.size()+" findings",12,SLATE,true),BorderLayout.EAST);
         add(header);

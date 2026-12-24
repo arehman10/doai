@@ -15,6 +15,7 @@ final class AgentWindow {
     final JFrame frame=window("Coding agent",674,720);
     final JComboBox<String> provider=new JComboBox<>(new String[]{"Codex","Claude"});
     final JComboBox<String> model=new JComboBox<>(new String[]{DEFAULT});
+    final JComboBox<Effort> effort=new JComboBox<>(Effort.values());
     final JButton preview,send,stop,reset,automatic;
     final ReplyView replies;
     final JCheckBox whole=new JCheckBox("Include whole file",false);
@@ -33,7 +34,7 @@ final class AgentWindow {
     AgentWindow(Panel owner,String preferred){
         this.owner=owner;
         replies=new ReplyView(code->clipboard(code,status));
-        frame.setMinimumSize(new Dimension(526,510));
+        frame.setMinimumSize(new Dimension(610,510));
         JPanel root=box(10);root.setBorder(inset(13,16));frame.setContentPane(root);
         JPanel top=box(9);JPanel title=box(3);
         title.add(label("Coding agent",19,INK,true),BorderLayout.WEST);
@@ -44,8 +45,10 @@ final class AgentWindow {
         model.setFont(font(13,false));model.setPrototypeDisplayValue("claude-fable-5-2-000");
         provider.getAccessibleContext().setAccessibleName("Signed-in provider");
         model.getAccessibleContext().setAccessibleName("Review model");
+        effort.setFont(font(13,false));effort.getAccessibleContext().setAccessibleName("Reasoning effort");
+        effort.setToolTipText("More effort takes longer and uses more of your plan.");
         whole.setOpaque(false);whole.setFont(font(12,false));whole.setToolTipText("A selection is sent alone unless you check this box.");
-        JPanel choices=box(5);choices.add(row(4,provider,model),BorderLayout.WEST);choices.add(whole,BorderLayout.EAST);
+        JPanel choices=box(5);choices.add(row(4,provider,model,effort),BorderLayout.WEST);choices.add(whole,BorderLayout.EAST);
         top.add(choices,BorderLayout.CENTER);top.add(source,BorderLayout.SOUTH);root.add(top,BorderLayout.NORTH);
         tabs.setFont(font(12,true));tabs.setForeground(TEAL);
         tabs.addTab("Conversation",replies.conversation);tabs.addTab("Suggested code",replies.suggested);tabs.addTab("Outgoing prompt",scroll(prompt));
@@ -69,6 +72,10 @@ final class AgentWindow {
         key(root,"control ENTER",this::prepare);
         provider.addActionListener(e->{if(!switching){reset();loadModels();}});
         model.addActionListener(e->{if(!switching)reset();});
+        effort.addActionListener(e->{
+            if(pending!=null&&pending.effort==effort())return;
+            suspend(auto.active()?"Automatic review off":pending!=null||preparing?"Effort changed. Preview again.":"");
+        });
         whole.addActionListener(e->{auto.stop();invalidate();scope();});
         changed(question,()->{if(!switching){prediction=false;auto.stop();invalidate();}});
         frame.addWindowListener(new WindowAdapter(){
@@ -78,7 +85,8 @@ final class AgentWindow {
     }
     String provider(){return provider.getSelectedIndex()==0?"codex":"claude";}
     String model(){return Objects.toString(model.getSelectedItem(),DEFAULT);}
-    String client(){return provider()+"/"+model();}
+    Effort effort(){return (Effort)effort.getSelectedItem();}
+    String client(){return provider()+"/"+model()+"/"+effort().flag;}
     void loadModels(){
         long stamp=++version;String p=provider();
         switching=true;model.setModel(new DefaultComboBoxModel<>(new String[]{DEFAULT}));switching=false;
@@ -115,7 +123,7 @@ final class AgentWindow {
     void setStatus(String value){status.setText(value);owner.view.footer.setText(value);}
     void buttons(){
         boolean busy=running!=null;
-        provider.setEnabled(!busy);model.setEnabled(!busy);question.setEditable(!busy);whole.setEnabled(!busy);
+        provider.setEnabled(!busy);model.setEnabled(!busy);effort.setEnabled(!busy);question.setEditable(!busy);whole.setEnabled(!busy);
         preview.setEnabled(!busy&&!preparing);send.setEnabled(!busy&&pending!=null&&!preparing);
         send.setText("Send to "+provider.getSelectedItem());stop.setEnabled(busy||preparing);
         reset.setEnabled(!busy);
@@ -149,7 +157,7 @@ final class AgentWindow {
         if(running==null&&auto.calls>=10){auto.stop();buttons();setStatus("Automatic review reached 10 requests.");return;}
         if(focused&&running==null&&pending==null&&!preparing&&auto.ready(s.doc,client(),System.currentTimeMillis(),editedAt)){
             try{
-                var q=Agent.prepare(s.doc,owner.app.index.current,provider(),model(),"",true,false,List.of());
+                var q=Agent.prepare(s.doc,owner.app.index.current,provider(),model(),effort(),"",true,false,List.of());
                 launch(q,true);
             }catch(Exception e){suspend(Main.message(e));}
         }
@@ -159,14 +167,14 @@ final class AgentWindow {
         if(running!=null||preparing)return;
         auto.stop();invalidate();preparing=true;
         long rev=revision;
-        String p=provider(),m=model(),ask=question.getText();
+        String p=provider(),m=model(),ask=question.getText();Effort level=effort();
         boolean all=whole.isSelected(),predict=prediction;
         List<Agent.Answer> previous=List.copyOf(turns);
         buttons();setStatus("Preparing a local preview…");
         Background.IO.execute(()->{
             try{
                 Document d=owner.fresh();
-                var q=Agent.prepare(d,owner.app.index.get(),p,m,ask,all,predict,previous);
+                var q=Agent.prepare(d,owner.app.index.get(),p,m,level,ask,all,predict,previous);
                 SwingUtilities.invokeLater(()->{
                     if(owner.closed||rev!=revision)return;
                     preparing=false;pending=q;content(prompt,q.prompt);tabs.setSelectedIndex(2);
@@ -220,7 +228,7 @@ final class AgentWindow {
             replies.answer(a,valid);tabs.setSelectedIndex(0);
             switching=true;if(!automaticTurn)question.setText("");switching=false;prediction=false;
         }
-        setStatus(valid?"Review complete   ·   "+a.model:"Source changed. Reply kept in History.");
+        setStatus(valid?"Review complete   ·   "+a.model+"   ·   "+a.effort:"Source changed. Reply kept in History.");
         buttons();
     }
     void automatic(){
@@ -235,7 +243,8 @@ final class AgentWindow {
         }
         String who=client();
         if(!confirm(frame,"Allow automatic AI on this tab?",
-            "After you edit "+d.name+", DoAI will send the whole tab to "+provider.getSelectedItem()+" ("+model()+") after 12 idle seconds. This includes future edits, without a preview each time.\n\nUp to 10 requests, at least 60 seconds apart. Plan limits apply. Only enable this for nonconfidential code. Closing this agent window, changing tabs, pausing or a failed request stops automatic sending."))return;
+            "After you edit "+d.name+", DoAI will send the whole tab to "+provider.getSelectedItem()+" ("+model()+", "+Library.lower(effort().title)+") after 12 idle seconds. This includes future edits, without a preview each time.\n\nUp to 10 requests, at least 60 seconds apart. Plan limits apply. "+
+            (effort()==Effort.LOW?"":"At this effort a reply can take minutes, and editing in the meantime makes it out of date. ")+"Only enable this for nonconfidential code. Closing this agent window, changing tabs, pausing or a failed request stops automatic sending."))return;
         if(owner.state==null||!d.sameCursor(owner.state.doc)||!client().equals(who)||owner.closed||owner.paused)return;
         invalidate();auto.arm(d,who,System.currentTimeMillis());auto.last=d.text;
         setStatus("Automatic review armed for future edits.");buttons();

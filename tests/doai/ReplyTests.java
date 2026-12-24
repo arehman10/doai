@@ -32,7 +32,7 @@ final class ReplyTests {
         equal(StataCode.clean("```stata\n  gen x=3"),"```stata\n  gen x=3");
         equal(StataCode.clean("```sql\nselect\n```"),"```sql\nselect\n```");
         var d=draft("gen x == 1\ncount if x = 1");
-        var q=new Agent.Query(d,"codex",Provider.DEFAULT,1,d.count(),"Whole file","Fix my loop","",true);
+        var q=new Agent.Query(d,"codex",Provider.DEFAULT,Provider.Effort.LOW,1,d.count(),"Whole file","Fix my loop","",true);
         var f=Map.of("line",1,"severity","error","title","A < B","detail","Keep <html> & text literal.","fix",FENCE);
         var a=Agent.parse(q,Json.encode(Map.of("summary","Example\n"+FENCE+"\nAfter","code",FENCE,"completion","","findings",List.of(f))),"");
         equal(a.code,SAMPLE);
