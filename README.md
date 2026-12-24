@@ -6,6 +6,17 @@ DoAI checks a Stata do-file while you type. It marks likely problems on their li
 
 The package runs with Stata’s Java runtime, ado and Mata. **No Python installation, API key or AI account is needed for the local features.** DoAI leaves your Stata executable and startup profile alone.
 
+## See it work
+
+[![Play the demo. Stata's Do-file Editor with warnings beside the code, and a review by Claude next to it.](docs/doai-demo.jpg)](https://arehman10.github.io/doai/)
+
+**[Watch the demo](https://arehman10.github.io/doai/)** (1 min 44 s, no sound). It is one take in StataNow 19.5 at recorded speed, with scripted typing and clicks.
+
+- DoAI's local checks mark a misspelled command, a loop header and a comparison while the code is edited. Acting on a missing-value warning then changes a result in the table.
+- Claude reviews a second do-file while DoAI scans a whole folder. Codex then reviews the same file. Both see the code only after **Send**.
+
+The film shows version 1.0.0. The picture shows the editor after Claude's review, so some of the labels are Claude's.
+
 ## Install in Stata
 
 Paste the command into Stata's Command window as one line.
