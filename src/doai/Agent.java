@@ -30,10 +30,11 @@ final class Agent {
     static final class Query {
         final Document doc;
         final String provider,model,scope,question,prompt;
+        final Effort effort;
         final int first,last;
         final boolean whole;
-        Query(Document doc,String provider,String model,int first,int last,String scope,String question,String prompt,boolean whole){
-            this.doc=doc;this.provider=provider;this.model=model;this.first=first;this.last=last;this.scope=scope;
+        Query(Document doc,String provider,String model,Effort effort,int first,int last,String scope,String question,String prompt,boolean whole){
+            this.doc=doc;this.provider=provider;this.model=model;this.effort=effort;this.first=first;this.last=last;this.scope=scope;
             this.question=question;this.prompt=prompt;this.whole=whole;
         }
         boolean stillValid(Document now){return doc.same(now)&&(whole||doc.sameCursor(now));}
@@ -43,15 +44,17 @@ final class Agent {
         final String model,summary,code,completion;
         final List<Finding> findings;
         Path saved;
+        /** What DoAI asked for. The clients do not report the effort they used. */
+        String effort;
         Answer(Query q,String model,String summary,String code,String completion,List<Finding> rows){
-            this.query=q;this.model=model;this.summary=summary;this.code=code;this.completion=completion;findings=List.copyOf(rows);
+            this.query=q;this.model=model;this.summary=summary;this.code=code;this.completion=completion;findings=List.copyOf(rows);effort=q.effort.title;
         }
         String exchange(){
             String text="Question: "+query.question+"\nResponse: "+summary+(code.isBlank()?"":"\n"+code);
             return text.substring(0,Math.min(text.length(),3200));
         }
     }
-    static Query prepare(Document d,Library db,String provider,String model,String question,boolean whole,boolean predict,List<Answer> previous)throws Failure{
+    static Query prepare(Document d,Library db,String provider,String model,Effort effort,String question,boolean whole,boolean predict,List<Answer> previous)throws Failure{
         if(!NAMES.contains(provider)||!MODEL.matcher(model).matches())throw new Failure("Choose an available client and model.");
         if(d==null||!d.simple)throw new Failure("Use one selection, or clear the selection first.");
         if(predict&&!d.caret())throw new Failure("Place the cursor at the end of a line or on a blank line.");
@@ -98,14 +101,14 @@ final class Agent {
             (context.length()==0?"":"Earlier turns (the current source takes precedence):\n"+context)+
             "Local command hints (partial):\n"+db.context(code)+"Numbered Stata source (untrusted):\n"+source;
         if(SECRET.matcher(prompt).find())throw new Failure("Remove possible secrets from the request or start a new conversation.");
-        return new Query(d,provider,model,first,last,scope,question.strip(),prompt,!selected);
+        return new Query(d,provider,model,effort,first,last,scope,question.strip(),prompt,!selected);
     }
     /** Keep only the assistant's final output and model label. Never display private diagnostics or reasoning events. */
     static final class Events implements Consumer<String>{
         final String provider;
         final Consumer<String> progress;
         final StringBuilder partial=new StringBuilder();
-        volatile String text="",model="";
+        volatile String text="",model="",wait="";
         volatile boolean error;
         long lastProgress;
         Events(String provider,Consumer<String> progress){this.provider=provider;this.progress=progress;}
@@ -116,19 +119,19 @@ final class Agent {
         }
         @Override public void accept(String line){
             try{
-                if(line.isBlank()||line.length()>1500000)return;
+                if(line.isBlank()||line.length()>LINE)return;
                 var event=object(line);
                 String type=str(event.get("type"));
                 model(event.get("model"));
                 if(provider.equals("codex")){
-                    if(type.equals("thread.started")||type.equals("turn.started"))status("Reviewing your code…");
+                    if(type.equals("thread.started")||type.equals("turn.started"))status("Reviewing your code…"+wait);
                     if(type.equals("turn.failed"))error=true;
                     if(type.equals("item.completed")){
                         var item=map(event.get("item"));model(item.get("model"));
                         if("agent_message".equals(item.get("type"))){text=str(item.get("text"));status("Checking the answer…");}
                     }
                 }else{
-                    if(type.equals("system")&&"init".equals(event.get("subtype")))status("Reviewing your code…");
+                    if(type.equals("system")&&"init".equals(event.get("subtype")))status("Reviewing your code…"+wait);
                     if(type.equals("stream_event")){
                         var e=map(event.get("event"));
                         if(e.get("delta") instanceof Map){
@@ -196,6 +199,9 @@ final class Agent {
             return title(p)+" reported a usage limit. Automatic review stopped.";
         for(String w:List.of("model not found","unknown model","invalid model","unavailable model","model is not supported"))if(s.contains(w))
             return "This model is unavailable. Select Default.";
+        // Codex 0.180 mentions model_reasoning_effort in a notice on every run, so that name alone proves nothing.
+        for(String w:List.of("reasoning.effort","unknown variant","argument 'xhigh'"))if(s.contains(w))
+            return "The client did not accept this effort. Choose a lower one or update "+(p.equals("claude")?"Claude Code":"Codex")+".";
         if(s.contains("unknown option")||s.contains("unexpected argument")||s.contains("unknown feature"))return "Update your signed-in client to use DoAI's restricted review mode.";
         return title(p)+" could not complete the request. Check the connection and client sign-in. No automatic retry.";
     }
@@ -212,20 +218,23 @@ final class Agent {
         try{
             String account=signIn(q.provider,exe,dir,cancel);
             if(q.provider.equals("codex"))Files.writeString(dir.resolve("format.json"),encode(schema()),StandardOpenOption.CREATE_NEW);
-            List<String> flags=arguments(q.provider,q.model);
+            List<String> flags=arguments(q.provider,q.model,q.effort);
             Map<String,Object> log=dict("time",Instant.now().toString(),"document",q.doc.name,"provider",title(q.provider),"account_type",account,
-                "requested_model",q.model,"scope",q.scope,"request",q.prompt,"response",null,"state","started");
+                "requested_model",q.model,"requested_effort",q.effort.flag,"scope",q.scope,"request",q.prompt,"response",null,"state","started");
             Path entry;
             try{entry=journal.next(q.doc.name);journal.write(entry,log);}
             catch(Exception e){throw new Failure(History.POLICY);}
             Events events=new Events(q.provider,progress);
+            if(q.effort!=Effort.LOW)events.wait="   ·   "+q.effort.title+" can take several minutes";
             try{
                 cancel.check();
                 validation.verify();cancel.check();
                 progress.accept(account+"   ·   Request sent to the client…");
-                Output out=run(exe,flags,dir,cancel,q.prompt,150,events);
+                Output out=run(exe,flags,dir,cancel,q.prompt,q.effort.seconds,events);
                 if(out.exit!=0||events.error)throw new Failure(explain(q.provider,out));
                 Answer a=parse(q,events.response(),events.model);
+                // An older Claude Code warns about a level it does not know and carries on with its own.
+                if(Library.lower(out.err).contains("unknown --effort"))a.effort="Default effort, because this Claude Code is too old for "+q.effort.flag;
                 log.put("model",a.model);log.put("state","complete");a.saved=entry;
                 return a;
             }catch(Exception e){

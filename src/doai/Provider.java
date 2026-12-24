@@ -15,6 +15,14 @@ final class Provider {
     static final Pattern MODEL=Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,75}");
     static final String DEFAULT="Default";
     static final Set<String> NAMES=Set.of("claude","codex");
+    /** How long the model may think. More takes longer and uses more of the plan, so each step also waits longer. */
+    enum Effort {
+        LOW("low","Low effort",180),MEDIUM("medium","Medium effort",600),HIGH("high","High effort",1200),EXTRA("xhigh","Extra high effort",3000);
+        /** The word both clients use, the words on screen and the longest wait for a reply in seconds. */
+        final String flag,title;final int seconds;
+        Effort(String flag,String title,int seconds){this.flag=flag;this.title=title;this.seconds=seconds;}
+        @Override public String toString(){return title;}
+    }
     static String title(String p){return p.equals("claude")?"Claude":"Codex";}
     static final class Failure extends IOException {
         private static final long serialVersionUID=1;
@@ -74,23 +82,25 @@ final class Provider {
         });
         env.put("NO_COLOR","1");
     }
-    static List<String> arguments(String p,String model)throws Failure{
+    static List<String> arguments(String p,String model,Effort effort)throws Failure{
         if(!NAMES.contains(p)||!MODEL.matcher(model).matches())throw new Failure("Select a provider and a valid model.");
         List<String> a=new ArrayList<>();
         if(p.equals("codex")){
             Collections.addAll(a,"exec","--ignore-user-config","--skip-git-repo-check","--ephemeral","--color","never","--sandbox","read-only","--json");
             for(String feature:List.of("shell_tool","apps","plugins","computer_use","hooks","image_generation","multi_agent"))
                 Collections.addAll(a,"--disable",feature);
-            for(String setting:List.of("approval_policy=never","web_search=disabled","project_doc_max_bytes=0","model_reasoning_effort=low"))
+            for(String setting:List.of("approval_policy=never","web_search=disabled","project_doc_max_bytes=0","model_reasoning_effort="+effort.flag))
                 Collections.addAll(a,"-c",setting);
             Collections.addAll(a,"--output-schema","format.json");
         }else Collections.addAll(a,"-p","--safe-mode","--permission-mode","dontAsk","--tools","","--strict-mcp-config",
             "--disallowedTools","mcp__*","--disable-slash-commands","--no-session-persistence",
-            "--output-format","stream-json","--verbose","--include-partial-messages","--effort","low");
+            "--output-format","stream-json","--verbose","--include-partial-messages","--effort",effort.flag);
         if(!DEFAULT.equals(model))Collections.addAll(a,"--model",model);
         if(p.equals("codex"))a.add("-");
         return a;
     }
+    /** Claude Code wraps each piece of an answer in a few hundred characters, so a long review streams far more than its text. */
+    static final int REPLY=60_000_000,LINE=1_500_000,TAIL=1_000_000;
     static final class Cancellation {
         private volatile boolean cancelled;
         private volatile Process running;
@@ -116,17 +126,19 @@ final class Provider {
         Output(int exit,String out,String err){this.exit=exit;this.out=out;this.err=err;}
     }
     static String drain(InputStream input,int max,Consumer<String> receive)throws IOException{
-        StringBuilder all=new StringBuilder();
+        StringBuilder all=new StringBuilder();long total=0;
         try(Reader r=new BufferedReader(new InputStreamReader(input,StandardCharsets.UTF_8))){
             char[] buf=new char[4096];int n;StringBuilder part=new StringBuilder();
             while((n=r.read(buf))>=0){
-                if(all.length()+n>max)throw new Failure("The client response exceeded the safe size limit.");
+                total+=n;if(total>max)throw new Failure("The client response exceeded the safe size limit.");
                 all.append(buf,0,n);
+                // The receiver has read each line already. Keep the end, where a failure is explained.
+                if(receive!=null&&all.length()>2*TAIL)all.delete(0,all.length()-TAIL);
                 if(receive!=null)for(int i=0;i<n;i++){
                     if(buf[i]=='\n'){
                         if(part.length()>0)receive.accept(part.toString());
                         part.setLength(0);
-                    }else if(buf[i]!='\r')part.append(buf[i]);
+                    }else if(buf[i]!='\r'&&part.length()<=LINE)part.append(buf[i]);
                 }
             }
             if(part.length()>0)receive.accept(part.toString());
@@ -141,7 +153,7 @@ final class Provider {
         try{child=pb.start();}
         catch(IOException e){throw new Failure("Could not start the installed client. Verify it can run in a terminal.");}
         cancel.running=child;
-        Future<String> out=Background.IO.submit(()->drain(child.getInputStream(),4_000_000,receive));
+        Future<String> out=Background.IO.submit(()->drain(child.getInputStream(),REPLY,receive));
         Future<String> err=Background.IO.submit(()->drain(child.getErrorStream(),500_000,null));
         Future<?> writer=Background.IO.submit(()->{
             try(OutputStream stream=child.getOutputStream()){cancel.check();stream.write(prompt.getBytes(StandardCharsets.UTF_8));}
@@ -152,7 +164,8 @@ final class Provider {
             while(!child.waitFor(140,TimeUnit.MILLISECONDS)){
                 cancel.check();
                 if(out.isDone())out.get();if(err.isDone())err.get();
-                if(System.nanoTime()>end)throw new Failure("Client timed out. Automatic review stopped.");
+                if(System.nanoTime()>end)throw new Failure(timeout<60?"The client did not respond. Nothing sent.":
+                    "No reply within "+timeout/60+" minutes. Choose a lower effort or select less code. The request may count toward usage.");
             }
             cancel.check();
             if(child.exitValue()==0)writer.get(3,TimeUnit.SECONDS);

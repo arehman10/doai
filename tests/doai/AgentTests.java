@@ -4,6 +4,7 @@ import java.nio.file.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import static doai.Json.*;
+import static doai.Provider.Effort.*;
 import static doai.Tests.*;
 
 /** Offline agent and privacy checks. Synthetic requests only. No sign-in or client process. */
@@ -14,24 +15,60 @@ final class AgentTests {
         throw new AssertionError("Expected the request to be blocked");
     }
     private static Agent.Query prompt(Document d)throws Exception{
-        return Agent.prepare(d,db,"codex",Provider.DEFAULT,"",false,false,List.of());
+        return Agent.prepare(d,db,"codex",Provider.DEFAULT,LOW,"",false,false,List.of());
     }
     private static Document tab(String id,String text){
         return new Document(id,"Practice",text,100,200,text.length(),text.length(),text.length(),text.length(),true,true);
+    }
+    private static String failed(String client,String err){return Agent.explain(client,new Provider.Output(1,"",err));}
+    /** The chosen effort must reach the client, and a deeper review must be given the time and room it needs. */
+    private static void effort()throws Exception{
+        equal(Provider.Effort.values()[0],LOW);
+        int wait=0;
+        for(var e:Provider.Effort.values()){
+            var codex=Provider.arguments("codex",Provider.DEFAULT,e);
+            equal(codex.stream().filter(s->s.contains("effort")).collect(java.util.stream.Collectors.toList()),List.of("model_reasoning_effort="+e.flag));
+            equal(codex.get(codex.indexOf("model_reasoning_effort="+e.flag)-1),"-c");
+            var claude=Provider.arguments("claude","opus",e);
+            equal(claude.get(claude.indexOf("--effort")+1),e.flag);equal(claude.lastIndexOf("--effort"),claude.indexOf("--effort"));
+            expect(e.seconds>wait&&e.seconds%60==0,"A deeper review waits longer");wait=e.seconds;
+            var q=Agent.prepare(tab("alpha","count if age = 1"),db,"claude","opus",e,"",true,false,List.of());
+            equal(q.effort,e);equal(Agent.parse(q,"{\"summary\":\"\",\"completion\":\"\",\"findings\":[]}","").effort,e.title);
+        }
+        equal(EXTRA.flag,"xhigh");
+        for(String s:List.of("Unsupported value: 'xhigh' (reasoning.effort)","unknown variant `xhigh`, expected one of `low`, `medium`","error: option '--effort <level>' argument 'xhigh' is invalid."))
+            expect(failed("codex",s).contains("effort"),"Explain a refused effort");
+        // Codex 0.180 prints this on every run. It says nothing about why a run failed.
+        String notice="Warning: -c/--config for model_reasoning_effort is deprecated. Use --effort <LEVEL>.\n";
+        expect(!failed("codex",notice+"stream disconnected").contains("effort"),"A notice is not the cause");
+        expect(failed("codex",notice+"usage limit reached").contains("usage limit"),"Name the real cause");
+
+        // A long review streams many small events. Every line is read, and only the end is kept in memory.
+        String line="{\"type\":\"stream_event\",\"pad\":\""+"x".repeat(400)+"\"}\n";
+        int rows=15000;long[] seen={0,0};
+        String end=Provider.drain(new java.io.ByteArrayInputStream((line.repeat(rows)+"last").getBytes(StandardCharsets.UTF_8)),Provider.REPLY,s->{seen[0]++;seen[1]+=s.length();});
+        equal(seen[0],rows+1L);equal(seen[1],rows*(line.length()-1L)+4);
+        expect(end.endsWith("last")&&end.length()<=2*Provider.TAIL,"Keep the end of a long reply");
+        blocked(()->Provider.drain(new java.io.ByteArrayInputStream(new byte[5000]),4999,s->{}));
+        equal(Provider.drain(new java.io.ByteArrayInputStream(line.repeat(rows).getBytes(StandardCharsets.UTF_8)),Provider.REPLY,null).length(),rows*line.length());
+        List<Integer> sizes=new ArrayList<>();
+        Provider.drain(new java.io.ByteArrayInputStream(("y".repeat(Provider.LINE+50)+"\nok\n").getBytes(StandardCharsets.UTF_8)),Provider.REPLY,s->sizes.add(s.length()));
+        equal(sizes,List.of(Provider.LINE+1,2));
     }
     static void run(Path root)throws Exception{
         for(String raw:List.of("{} trailing","[1,]","[".repeat(70)+"]".repeat(70),"[00]")){
             try{parse(raw);throw new AssertionError("Bad JSON accepted");}catch(IllegalArgumentException expected){n++;}
         }
-        var c=Provider.arguments("codex",Provider.DEFAULT);
+        var c=Provider.arguments("codex",Provider.DEFAULT,LOW);
         expect(c.containsAll(List.of("--ephemeral","--ignore-user-config","--sandbox","read-only","approval_policy=never","web_search=disabled")),"codex restrictions");
         equal(c.get(c.size()-1),"-");
         expect(!c.contains("--model"),"client default");
-        var a=Provider.arguments("claude","sonnet");
+        var a=Provider.arguments("claude","sonnet",LOW);
         expect(a.containsAll(List.of("--safe-mode","dontAsk","--strict-mcp-config","--disable-slash-commands","--no-session-persistence","--model","sonnet")),"Claude restrictions");
         equal(a.get(a.indexOf("--tools")+1),"");
-        blocked(()->Provider.arguments("other",Provider.DEFAULT));
-        blocked(()->Provider.arguments("codex","test model"));
+        blocked(()->Provider.arguments("other",Provider.DEFAULT,LOW));
+        blocked(()->Provider.arguments("codex","test model",LOW));
+        effort();
         Map<String,String> env=new TreeMap<>();
         for(String name:List.of("OPENAI_API_KEY","ANTHROPIC_API_KEY","CLAUDE_CONFIG_DIR","CLAUDECODE","CODEX_HOME","CODEX_API_KEY","NODE_OPTIONS","Path","HOME"))env.put(name,"example");
         Provider.clean(env);
@@ -66,13 +103,13 @@ final class AgentTests {
         blocked(()->Agent.parse(q,"not JSON",""));
         message.put("line",1);message.put("severity","error");
         var old=Agent.parse(who,encode(reply),"test-model");
-        var follow=Agent.prepare(doc,db,"codex",Provider.DEFAULT,"why?",true,false,List.of(old));
+        var follow=Agent.prepare(doc,db,"codex",Provider.DEFAULT,LOW,"why?",true,false,List.of(old));
         expect(follow.prompt.contains("Earlier turns")&&follow.prompt.contains(old.summary),"short conversation");
         for(Document fresh:List.of(selection,tab("beta",doc.text))){
-            var next=Agent.prepare(fresh,db,"codex",Provider.DEFAULT,"why?",false,false,List.of(old));
+            var next=Agent.prepare(fresh,db,"codex",Provider.DEFAULT,LOW,"why?",false,false,List.of(old));
             expect(!next.prompt.contains(old.summary),"isolate tabs and excerpts");
         }
-        var different=Agent.prepare(doc,db,"claude",Provider.DEFAULT,"why?",true,false,List.of(old));
+        var different=Agent.prepare(doc,db,"claude",Provider.DEFAULT,LOW,"why?",true,false,List.of(old));
         expect(!different.prompt.contains(old.summary),"isolate clients");
         for(String p:List.of("codex","claude")){
             var events=new Agent.Events(p,x->{});
