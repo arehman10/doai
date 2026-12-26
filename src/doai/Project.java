@@ -170,7 +170,7 @@ final class Project {
     final class Reader {
         final String file;
         final Document doc;
-        int block=++serial;
+        int block;
         String input="";
         final Map<String,Codebook.Variable> renamed=new HashMap<>();
         final Map<String,Set<String>> converted=new LinkedHashMap<>();
@@ -187,22 +187,35 @@ final class Project {
         final Map<String,String> initial=new HashMap<>();
         final Map<String,Flag> flags=new LinkedHashMap<>();
         final Map<String,Multiply> products=new LinkedHashMap<>();
-        Reader(String file,Document doc){this.file=file;this.doc=doc;}
+        /** Calls kept while several files are checked at once. They need the facts of the files before this one. */
+        private List<Runnable> kept;
+        Reader(String file,Document doc,boolean keep){
+            this.file=file;this.doc=doc;if(keep)kept=new ArrayList<>();else block=++serial;
+        }
+        private boolean keep(Runnable call){if(kept==null)return false;kept.add(call);return true;}
+        /** Make the kept calls. Do this in folder order on one thread, as if the files had been read one by one. */
+        void release(){
+            if(kept==null)return;
+            List<Runnable> calls=kept;kept=null;block=++serial;
+            for(Runnable call:calls)call.run();
+        }
         At loc(int pos){
             int n=doc.line(pos);return new At(file,n,pos-doc.lineStart(n)+1,block);
         }
         void special(int pos,String[] fields,String code,String value){
+            if(keep(()->special(pos,fields,code,value)))return;
             if(facts>=MAX_FACTS||fields.length>1000){limited=true;return;}
             String key=code+" "+value;
             conversions.putIfAbsent(key,loc(pos));
             Collections.addAll(converted.computeIfAbsent(key,k->new HashSet<>()),fields);
             facts+=fields.length;
         }
-        void cleanup(int pos,Set<String> keep){
+        void cleanup(int pos,Set<String> codes){
+            if(keep(()->cleanup(pos,codes)))return;
             for(var e:converted.entrySet()){
                 if(facts>=MAX_FACTS){limited=true;return;}
                 String key=e.getKey(),code=key.substring(0,key.indexOf(' '));
-                if(keep.contains(code))continue;
+                if(codes.contains(code))continue;
                 save(erased,key,new Cleanup(loc(pos),conversions.get(key),Set.copyOf(e.getValue())));
                 facts+=e.getValue().size();
             }
@@ -227,6 +240,7 @@ final class Project {
             return book.percent(name,input);
         }
         void boundary(){
+            if(keep(this::boundary))return;
             for(Group g:groups.values())mapping(g,definition(g.field));
             for(Binary b:recodes.values())if(b.codes.size()==2&&new HashSet<>(b.codes.values()).size()==2)
                 save(binaries,b.field,b);
@@ -276,6 +290,7 @@ final class Project {
             Matcher m=INPUT.matcher(s);return m.find()?m.group(1):"";
         }
         void visit(int pos,String s,String cmd){
+            if(keep(()->visit(pos,s,cmd)))return;
             if(facts>=MAX_FACTS){limited=true;return;}
             if(cmd.equals("use")||cmd.equals("clear")||cmd.equals("import")||cmd.equals("end")||cmd.equals("program")){
                 boundary();

@@ -11,7 +11,7 @@ import static java.util.concurrent.TimeUnit.*;
 
 /** One warm worker per Stata session. Command input is a private pipe from the Java plugin. */
 public final class Main {
-    static final String VERSION="1.1.0";
+    static final String VERSION="1.1.1";
     static final ExecutorService IO=Background.IO;
     static final class Request {
         final String action,provider,version;

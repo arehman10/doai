@@ -1,4 +1,4 @@
-*! version 1.1.0   25dec2026   Attique Ur Rehman
+*! version 1.1.1   26dec2026   Attique Ur Rehman
 program define doai, rclass
     version 17
     // Default to a live connection to the current Do-file Editor.
@@ -50,6 +50,13 @@ program define doai, rclass
         display as error "Use manifest(), root(), dictionary() and quick with doai scan."
         exit 198
     }
+    // Stata gives each command the same temporary names again. After Break, the
+    // worker can still hold the names of the stopped call, so take other ones.
+    local call = mod(0$DOAI_CALL, 20) + 1
+    global DOAI_CALL `call'
+    forvalues i = 1/`call' {
+        tempfile control report
+    }
     if "`action'" == "scan" {
         if `"`macval(root)'"' != "" & `"`macval(manifest)'"' == "" {
             display as error "Use root() with manifest()."
@@ -65,9 +72,8 @@ program define doai, rclass
             display as error "Specify a folder or source file after doai scan using."
             exit 198
         }
-        tempfile control
         tempname job
-        file open `job' using `"`control'"', write text
+        quietly file open `job' using `"`control'"', write text replace
         file write `job' "scan" _n
         file close `job'
     }
@@ -124,7 +130,7 @@ program define doai, rclass
     }
 
     // No text from the editor is evaluated as a Stata command.
-    tempfile report
+    capture erase `"`report'"'
     local worker 0
     if "`action'" == "demo" & `"`macval(saving)'"' != "" {
         doai_folder folder -doai

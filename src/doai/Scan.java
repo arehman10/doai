@@ -18,6 +18,8 @@ final class Scan {
     /** Comments that accept a finding also apply to what the project checks report later. */
     private final Map<String,Ignore> accepted=new HashMap<>();
     private Project project;
+    /** From this many files on, several are checked at once. */
+    int together=4;
     int extended,hashed,mismatches,absent,blocked,definitions;
     private final StringBuilder alerts=new StringBuilder();
     private final StringBuilder log=new StringBuilder();
@@ -79,10 +81,10 @@ final class Scan {
     }
     /** One saved file, or the reason it was left out. */
     private static final class Checked {
-        final Document doc;final Checks.Result result;final String problem;
+        final Document doc;final Checks.Result result;final String problem;Project.Reader reader;
         Checked(Document d,Checks.Result r,String problem){doc=d;result=r;this.problem=problem;}
     }
-    private Checked check(Path p,Project.Reader[] reader){
+    private Checked check(Path p,Project.Reader[] reader,boolean keep){
         Document d;
         try{
             if(!Files.isRegularFile(p,NOFOLLOW_LINKS))return new Checked(null,null,"File no longer available.");
@@ -90,8 +92,8 @@ final class Scan {
         }catch(IOException e){
             return new Checked(null,null,e.getClass()==IOException.class&&e.getMessage()!=null?e.getMessage():"Cannot read file.");
         }
-        if(project!=null)reader[0]=project.new Reader(relative(p),d);
-        return new Checked(d,Checks.inspect(library,d,reader==null?null:reader[0],ignore),null);
+        if(project!=null)reader[0]=project.new Reader(relative(p),d,keep);
+        return new Checked(d,Checks.inspect(library,d,reader[0],ignore),null);
     }
     private void record(Path p,Checked c)throws IOException{
         active();
@@ -110,7 +112,7 @@ final class Scan {
         active();
         if(Files.isRegularFile(root,NOFOLLOW_LINKS)&&source(root)){
             Project.Reader[] reader=new Project.Reader[1];
-            Checked c=check(root,reader);
+            Checked c=check(root,reader,false);
             if(reader[0]!=null)reader[0].finish();
             record(root,c);return;
         }
@@ -136,28 +138,38 @@ final class Scan {
             }
         });
         if(found.isEmpty())throw new IOException("No .do or .ado files found in the selected folder.");
-        if(project!=null||found.size()<4)for(Path p:found){
+        if(found.size()<together)for(Path p:found){
             active();
             if(unread.containsKey(p)){skip(p,unread.get(p));continue;}
             Project.Reader[] reader=new Project.Reader[1];
-            Checked c=check(p,reader);
+            Checked c=check(p,reader,false);
             if(reader[0]!=null)reader[0].finish();
             record(p,c);
         }else parallel(found,unread);
     }
-    /** Files are independent in a quick scan. Check several at once and report them in folder order. */
+    /** Check several files at once and report them in folder order. The project checks need the files
+     * in that order, so each reader keeps what it saw until the files before it are done. */
     private void parallel(List<Path> found,Map<Path,String> unread)throws IOException{
         int threads=Math.max(1,Math.min(8,Runtime.getRuntime().availableProcessors()-1));
         ExecutorService pool=Executors.newFixedThreadPool(threads,r->{Thread t=new Thread(r,"doai-scan");t.setDaemon(true);return t;});
         try{
-            Deque<Future<Checked>> waiting=new ArrayDeque<>();int next=0;
+            Deque<Future<Checked>> waiting=new ArrayDeque<>();Deque<Long> sizes=new ArrayDeque<>();int next=0;long held=0,dense=0;
             for(Path p:found){
-                // A short queue keeps only a few documents in memory.
-                while(next<found.size()&&waiting.size()<threads*3){
-                    Path q=found.get(next++);String why=unread.get(q);
-                    waiting.add(pool.submit(()->why!=null?new Checked(null,null,why):check(q,null)));
+                // A short queue keeps only a few documents in memory, and fewer if they are large. A file of
+                // 100 KB can already have the most findings, and more than ten such files do not fit.
+                while(next<found.size()&&waiting.size()<threads*3&&held<8L<<20&&dense<900_000){
+                    Path q=found.get(next++);String why=unread.get(q);long size=0;
+                    try{size=Math.min(Files.size(q),Document.LIMIT);}catch(IOException ignored){/* check() reports it. */}
+                    sizes.add(size);held+=size;dense+=Math.min(size,100_000);
+                    waiting.add(pool.submit(()->{
+                        if(why!=null)return new Checked(null,null,why);
+                        Project.Reader[] reader=new Project.Reader[1];
+                        Checked c=check(q,reader,true);c.reader=reader[0];return c;
+                    }));
                 }
-                record(p,waiting.remove().get());
+                Checked c=waiting.remove().get();long size=sizes.remove();held-=size;dense-=Math.min(size,100_000);
+                if(c.reader!=null){c.reader.release();c.reader.finish();}
+                record(p,c);
             }
         }catch(InterruptedException e){Thread.currentThread().interrupt();throw new IOException("The folder check was interrupted.");}
         catch(ExecutionException e){
