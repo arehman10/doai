@@ -189,9 +189,35 @@ final class ProjectTests {
         Scan linked=new Scan(first,null,null,db,Files.writeString(dir.resolve("linked.csv"),"file,sha-256\nreference,"+abc),home,null,false);
         linked.run();equal(linked.blocked,1);equal(linked.hashed,0);
     }
+    /** Checking several files at once must give the report of a scan that reads them one by one. */
+    private void sideBySide()throws Exception{
+        String[] parts={"bysort shop: egen double sumwt=total(copies)\ngenerate double share = copies / sumwt\n",
+            "local mass = \"share\"\ncollapse (p50) days [pw=`mass'], by(shop)\n","g online = web / published\ng print = store / published\n",
+            "gen rate = (online * ebooks / published) + ///\n    print * hardbacks / published\n","drop share\ngen share=sales\n",
+            "for var status condition: replace X=.f if X==-77\nfindfields, any(X<0)\nfor var `r(varlist)': replace X=. if X<0\n",
+            "gen accepted=1 if fee==1 | (fee==-77 | fee==.f)\n","gen damaged=bad / borrowed\ngen tag=-5\nreplace tag=1 if damaged>0 & !missing(damaged)\n",
+            "gen kind=0 if tag==-5\nreplace kind=1 if tag==1\n","ren oldtype newtype\ngen good=1 if newtype==1\nreplace good=0 if newtype==2\n","use next, clear\n","gen x == 1\n"};
+        Random random=new Random(5);
+        for(int round=0;round<4;round++){
+            Path folder=Files.createDirectory(dir.resolve("many "+round));StringBuilder main=new StringBuilder();
+            for(int i=0;i<90;i++){
+                StringBuilder code=new StringBuilder();for(int k=random.nextInt(9);k>=0;k--)code.append(parts[random.nextInt(parts.length)]);
+                String name=String.format("%04d_%d.do",random.nextInt(9000),i);Files.writeString(folder.resolve(name),code);
+                if(random.nextInt(3)>0)main.append("do ").append(name).append('\n');
+            }
+            Files.writeString(folder.resolve("0_main.do"),round%2==0?main:"");Files.write(folder.resolve("5000_unreadable.do"),new byte[]{-1});
+            String[] text=new String[2],csv=new String[2];long[] project=new long[2];
+            for(int k=0;k<2;k++){
+                Path out=dir.resolve("many "+round+" "+k+".csv");Scan scan=new Scan(folder,out,null,db,null,null,round<2?book:null,false);
+                if(k==0)scan.together=Integer.MAX_VALUE;
+                text[k]=scan.run().replace(out.toString(),"");csv[k]=Files.readString(out);project[k]=scan.extended;
+            }
+            equal(csv[1],csv[0]);equal(text[1],text[0]);equal(project[1],project[0]);expect(project[0]>=20,"enough findings between files "+project[0]);
+        }
+    }
     static void run(Path root)throws Exception{
         ProjectTests p=new ProjectTests(root);
-        p.transformations();p.dictionaries();p.manifests();
+        p.transformations();p.dictionaries();p.manifests();p.sideBySide();
         for(String x:List.of("0*rate","(a+b)/c","amount /","rate*(1/0)","fn(a)/b","`x'/d","(".repeat(15)+"a"+")".repeat(15)))
             expect(Product.parse(x).isEmpty(),"Reject ambiguous "+x);
         for(String x:List.of("100*(x/y)","x/y*100","x/(y/100)")){
