@@ -1,5 +1,5 @@
 {smcl}
-{* version 1.1.0   25dec2026}{...}
+{* version 1.1.1   26dec2026}{...}
 {viewerjumpto "Quick start" "doai##start"}{...}
 {viewerjumpto "Worked examples" "doai##examples"}{...}
 {viewerjumpto "Repeated and unknown commands" "doai##commands"}{...}
