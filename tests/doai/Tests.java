@@ -266,19 +266,34 @@ public final class Tests {
         System.out.printf(Locale.ROOT,"%s %,d lines   first %.2f ms   warm median %.2f ms   p95 %.2f ms%n",
             assignments?"generate":"count",size+1,ms[0],times[10],times[19]);
     }
+    interface Group{void run()throws Exception;}
+    /** Each group works by itself, so tools/Quick.java can run them at the same time. */
+    static Map<String,Group> groups(Path root){
+        Map<String,Group> all=new LinkedHashMap<>();
+        all.put("placement",Tests::placement);all.put("core",Tests::core);all.put("logic",()->logic(root));
+        all.put("commands",()->CommandTests.run(root));all.put("tutorial",Tests::tutorial);all.put("batch",()->batch(root));
+        all.put("project",()->ProjectTests.run(root));all.put("agent",()->AgentTests.run(root));
+        all.put("reply",ReplyTests::run);all.put("release",()->ReleaseTests.run(root));
+        return all;
+    }
+    static Set<String> names(){return groups(Path.of(".")).keySet();}
+    /** The arguments may name the groups to run, such as only=core. Without a name all of them run. */
     public static void main(String[] args)throws Exception{
+        Set<String> only=new HashSet<>();
+        for(String a:args)if(a.startsWith("only="))only.add(a.substring(5));
+        if(!names().containsAll(only))throw new IllegalArgumentException("Choose from these test groups: "+String.join(" ",names()));
         Path root=Files.createTempDirectory("doai-offline-");
         try{
             Path demo=root.resolve("summarize.sthlp"),reg=root.resolve("regress.sthlp");
             Files.writeString(demo,"{synopt:{opt d:etail}}more{p_end}\n{synopt:{opt mean:only}}mean{p_end}");
             Files.writeString(reg,"{synopt:{opt vce(vcetype)}}variance{p_end}");
             db=new Library(List.of(root),"17");
-            placement();core();logic(root);CommandTests.run(root);tutorial();batch(root);ProjectTests.run(root);AgentTests.run(root);ReplyTests.run();ReleaseTests.run(root);
+            for(var group:groups(root).entrySet())if(only.isEmpty()||only.contains(group.getKey()))group.getValue().run();
             if(List.of(args).contains("history"))AgentTests.history(root);
             if(List.of(args).contains("bench")){
                 bench(db,1000,false);bench(db,10000,false);bench(db,10000,true);
             }
-            System.out.println("DoAI tests passed    "+n+" assertions");
+            System.out.println("DoAI tests passed    "+n+" assertions"+(only.isEmpty()?"":"    "+String.join(" ",only)));
         }finally{
             try(var walk=Files.walk(root)){
                 for(Path p:walk.sorted(Comparator.reverseOrder()).collect(Collectors.toList()))Files.deleteIfExists(p);
