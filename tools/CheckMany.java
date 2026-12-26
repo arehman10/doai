@@ -89,12 +89,13 @@ public final class CheckMany {
         }
     }
     static boolean skipped(List<String> rows){return rows.size()==1&&rows.get(0).startsWith("SKIPPED ");}
-    /** Check one file. Alive starts the clock again, so the time limit is for one check and not for all edits. */
+    /** Check one file. Alive starts the clock again, so the time limit is for one check and not for all checks of a file. */
     static Outcome look(Path p,int id,Runnable alive){
         Outcome out=new Outcome();int i=0;
         try{
             if(edits==0){
                 List<String> rows=answer(now,p,out,old==null?"":" in --jar");
+                if(old!=null)alive.run();
                 List<String> before=old==null?rows:answer(old,p,out," in --against");
                 if(skipped(rows)&&before.equals(rows)){out.skipped=rows.get(0);return out;}
                 if(!skipped(rows)&&!out.broken)out.found=rows.size();
@@ -111,7 +112,7 @@ public final class CheckMany {
             Object live=now.engine.newInstance();Random r=new Random(seed*1_000_003+id);
             for(i=1;i<=edits;i++){
                 alive.run();text=change(text,r);Object d=now.draft.invoke(null,"edit","Draft",text,0,0);
-                List<String> a=now.findings(now.engine.newInstance(),d),b=now.findings(live,d);out.checks++;
+                List<String> a=now.findings(now.engine.newInstance(),d);alive.run();List<String> b=now.findings(live,d);out.checks++;
                 if(!a.equals(b)){out.different=true;out.lines.add("edit "+i+"  (- new checker, + live checker)");out.lines.addAll(difference(a,b));break;}
             }
         }catch(InvocationTargetException e){out.broken=true;out.lines.add(crash(i>0?" in edit "+i:"",e.getCause()));}
