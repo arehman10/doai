@@ -155,8 +155,8 @@ final class Scan {
         try{
             Deque<Future<Checked>> waiting=new ArrayDeque<>();Deque<Long> sizes=new ArrayDeque<>();int next=0;long held=0;
             for(Path p:found){
-                // A short queue keeps only a few documents in memory, and fewer if they are large.
-                while(next<found.size()&&waiting.size()<threads*3&&held<8L<<20){
+                // A short queue keeps only a few documents and their findings in memory, and fewer if they are large.
+                while(next<found.size()&&waiting.size()<threads+2&&held<8L<<20){
                     Path q=found.get(next++);String why=unread.get(q);long size=0;
                     try{size=Math.min(Files.size(q),Document.LIMIT);}catch(IOException ignored){/* check() reports it. */}
                     sizes.add(size);held+=size;
