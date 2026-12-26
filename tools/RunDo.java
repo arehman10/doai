@@ -116,6 +116,9 @@ public final class RunDo {
             "\t\t\tset rng `g'",
             "\t\t\tset rngstate `rng_`g''",
             "\t\t}",
+            // Clear all keeps the place in every mt64s stream. Clear them for the first seed, then go back to the first place.
+            "\t\tclear rngstream",
+            "\t\tset rngstate `rng_mt64s'",
             "\t\tset rng `kind'",
             "\t\tset sortrngstate `sort'"));
         s.addAll(write(claim,"begin",""));
