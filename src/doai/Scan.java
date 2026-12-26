@@ -153,20 +153,21 @@ final class Scan {
         int threads=Math.max(1,Math.min(8,Runtime.getRuntime().availableProcessors()-1));
         ExecutorService pool=Executors.newFixedThreadPool(threads,r->{Thread t=new Thread(r,"doai-scan");t.setDaemon(true);return t;});
         try{
-            Deque<Future<Checked>> waiting=new ArrayDeque<>();Deque<Long> sizes=new ArrayDeque<>();int next=0;long held=0;
+            Deque<Future<Checked>> waiting=new ArrayDeque<>();Deque<Long> sizes=new ArrayDeque<>();int next=0;long held=0,dense=0;
             for(Path p:found){
-                // A short queue keeps only a few documents and their findings in memory, and fewer if they are large.
-                while(next<found.size()&&waiting.size()<threads+2&&held<8L<<20){
+                // A short queue keeps only a few documents in memory, and fewer if they are large. A file of
+                // 100 KB can already have the most findings, and more than ten such files do not fit.
+                while(next<found.size()&&waiting.size()<threads*3&&held<8L<<20&&dense<900_000){
                     Path q=found.get(next++);String why=unread.get(q);long size=0;
                     try{size=Math.min(Files.size(q),Document.LIMIT);}catch(IOException ignored){/* check() reports it. */}
-                    sizes.add(size);held+=size;
+                    sizes.add(size);held+=size;dense+=Math.min(size,100_000);
                     waiting.add(pool.submit(()->{
                         if(why!=null)return new Checked(null,null,why);
                         Project.Reader[] reader=new Project.Reader[1];
                         Checked c=check(q,reader,true);c.reader=reader[0];return c;
                     }));
                 }
-                Checked c=waiting.remove().get();held-=sizes.remove();
+                Checked c=waiting.remove().get();long size=sizes.remove();held-=size;dense-=Math.min(size,100_000);
                 if(c.reader!=null){c.reader.release();c.reader.finish();}
                 record(p,c);
             }
