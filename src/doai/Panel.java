@@ -6,6 +6,7 @@ import java.io.*;
 import java.nio.file.*;
 import java.util.*;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.concurrent.*;
 import javax.swing.*;
 import static doai.Ui.*;
@@ -16,11 +17,29 @@ final class Panel {
         final Document doc;
         final List<Finding> rows;
         final String guess;
-        final boolean fromAI;
+        final boolean fromAI,selectionOnly;
         final double ms;
         State(Document doc,List<Finding> items,String guess,boolean fromAI,double ms){
-            this.doc=doc;rows=items;this.guess=guess;this.fromAI=fromAI;this.ms=ms;
+            this(doc,items,guess,fromAI,ms,false);
         }
+        State(Document doc,List<Finding> items,String guess,boolean fromAI,double ms,boolean selectionOnly){
+            this.doc=doc;rows=items;this.guess=guess;this.fromAI=fromAI;this.ms=ms;
+            this.selectionOnly=selectionOnly;
+        }
+    }
+    /** The text that was checked last, and what the check found in it. One method sets both. If the editor does not answer
+     * while the labels are drawn, the next look must still know which text these findings belong to. Otherwise an undo
+     * looks like no change, and the findings of one version stay on the text of another. */
+    static final class Checked {
+        Document doc;
+        /** What can be shown now, and all findings when one waits until the person stops typing. */
+        List<Finding> local=List.of(),waiting;
+        void put(Document d,List<Finding> found){
+            boolean typing=doc!=null&&d.id.equals(doc.id)&&!d.text.equals(doc.text);
+            local=typing?whileTyping(d,found):found;
+            waiting=local==found?null:found;doc=d;
+        }
+        void reveal(){local=waiting;waiting=null;}
     }
     final Main app;
     final String key;
@@ -45,8 +64,8 @@ final class Panel {
     volatile Agent.Answer answer;
     private String beforeStrip="auto",pending="",selected="codex";
     private Library lastLib;
-    private Document last;
-    private List<Finding> local=List.of(),merged=List.of(),afterTyping;
+    private final Checked checked=new Checked();
+    private List<Finding> merged=List.of();
     private long revealAt;
     private Agent.Answer included;
     private double latency;
@@ -79,6 +98,52 @@ final class Panel {
     Document fresh()throws Exception{
         if(portable)return Main.onUI(this::snapshot);
         return path==null?w.read(true):Document.file(path);
+    }
+    static final class CopyRequest {
+        private final Document doc;
+        private final boolean selection;
+        CopyRequest(Document doc,boolean selection){this.doc=doc;this.selection=selection;}
+        Document doc(){return doc;}
+        boolean selection(){return selection;}
+        boolean matches(Document fresh){return selection?doc.sameCursor(fresh):doc.same(fresh);}
+        boolean matches(Document fresh,boolean portableFile){
+            // Editor.watch displays LF and owns the selection. Disk has no selection.
+            if(!portableFile)return matches(fresh);
+            return fresh!=null&&doc.id.equals(fresh.id)
+                &&doc.text.equals(fresh.text.replace("\r\n","\n").replace('\r','\n'));
+        }
+    }
+    @FunctionalInterface interface SourceRead {Document read(boolean force)throws IOException;}
+    static void verifyCopy(CopyRequest expected,boolean portableFile,Executor executor,
+                           SourceRead read,Consumer<Boolean> done){
+        try{
+            CompletableFuture.supplyAsync(()->{
+                try{return expected.matches(read.read(true),portableFile);}
+                catch(IOException|Windows.Unavailable e){return false;}
+            },executor).completeOnTimeout(false,2,TimeUnit.SECONDS)
+                .whenComplete((ok,error)->{
+                    long checkedAt=System.nanoTime();
+                    SwingUtilities.invokeLater(()->done.accept(error==null&&Boolean.TRUE.equals(ok)
+                        &&System.nanoTime()-checkedAt<=200_000_000L));
+                });
+        }catch(RejectedExecutionException e){done.accept(false);}
+    }
+    private boolean draftMatches(CopyRequest expected){
+        try{return expected.matches(editor.snapshot());}catch(RuntimeException e){return false;}
+    }
+    private long foregroundForCopy(){
+        if(w==null)return 0;
+        try{return w.foreground();}catch(RuntimeException|LinkageError e){return 0;}
+    }
+    /** Compare the editable draft immediately. Only the foreground handle is queried on Swing. */
+    void verifyCopy(CopyRequest expected,Consumer<Boolean> done){
+        if(portable&&path==null){done.accept(draftMatches(expected));return;}
+        long focus=foregroundForCopy();
+        if(w!=null&&focus==0){done.accept(false);return;}
+        verifyCopy(expected,portable,loop,force->{
+            if(closed||paused||focus!=foregroundForCopy())return null;
+            return path==null?w.read(force):Document.file(path);
+        },ok->done.accept(ok&&!closed&&!paused&&focus==foregroundForCopy()&&(!portable||draftMatches(expected))));
     }
     void open(String action,String provider)throws IOException{
         if(!provider.isEmpty())selected=provider;
@@ -162,7 +227,11 @@ final class Panel {
         }else view.message("Checking the latest version…");
         view.refreshLayout();refresh();
     }
-    void edited(){revision++;schedule(34);}
+    void edited(){
+        // Editor clears cached on a text change or load. Caret movement alone can keep local fixes.
+        if(editor!=null)view.sourceChanged(editor.cached==null);
+        revision++;schedule(34);
+    }
     void refresh(){revision++;schedule(0);}
     private synchronized void schedule(int millis){
         if(closed||loop.isShutdown())return;
@@ -204,52 +273,132 @@ final class Panel {
         }
         return all;
     }
+    /** The version that the labels on screen belong to. */
+    private volatile Document labelled;
+    /** How many project folders had been read when the last check began. */
+    private int lastReads;
+    private volatile long begun;
+    /** Native edits do not raise a Swing document event. Check the text again before hiding
+     * any labels. Undo can have restored it while the checker is still reading the edit. */
+    static final class Watch {
+        final Document doc;
+        final long number,generation;
+        volatile boolean obsolete,done;
+        Watch(Document d,long number,long generation){doc=d;this.number=number;this.generation=generation;}
+        boolean current(long latest,long revision){
+            return !done&&!obsolete&&number==latest&&generation==revision;
+        }
+        boolean observe(Document now){
+            if(!doc.same(now))obsolete=true;
+            return !obsolete&&!done;
+        }
+        int[] changedLines(Document shown){
+            return done||obsolete||shown==null||!shown.id.equals(doc.id)?null:shown.replaced(doc);
+        }
+    }
+    private boolean current(Watch check){return !closed&&!paused&&check.current(begun,revision);}
+    private Watch outdated(Document d,long generation){
+        if(dock==null)return null;
+        Watch check=new Watch(d,++begun,generation);
+        // Even an edit that is undone before the scan ends can erase a Scintilla indicator.
+        if(checked.doc!=null&&!d.same(checked.doc))ink.invalidate();
+        later(()->{
+            // Keep other tabs out of sight even if the check finishes before its scene can be drawn.
+            if(!paused&&generation==revision&&check.number==begun&&!check.obsolete
+              &&labelled!=null&&!labelled.id.equals(d.id)){dock.hide();view.waiting(d.name);}
+        });
+        observe(check,true);
+        return check;
+    }
+    /** Only one read at a time, off the event thread and only while a native check is running.
+     * The first read bypasses the same-length shortcut. Later ones use the normal editor cache. */
+    private void observe(Watch check,boolean first){
+        CompletableFuture.delayedExecutor(72,TimeUnit.MILLISECONDS,Background.IO).execute(()->{
+            if(!current(check))return;
+            try{
+                if(!check.observe(w.read(first))||!current(check))return;
+                if(first&&inline){
+                    Document shown=labelled;
+                    int[] lines=check.changedLines(shown);
+                    if(lines!=null&&current(check)&&labelled==shown){
+                        int end=shown.count()==check.doc.count()?lines[1]:check.doc.count();
+                        ink.changed(check.doc,lines[0],end);
+                        later(()->{
+                            if(current(check)&&inline&&labelled==shown)dock.hide(lines[0],lines[1]);
+                        });
+                    }
+                }
+                if(current(check))observe(check,false);
+            }catch(Windows.Unavailable ex){
+                if(!Document.BUSY.equals(ex.getMessage()))check.obsolete=true;
+                else if(current(check))observe(check,first);
+            }
+        });
+    }
     private void poll(){
         if(closed)return;
         long generation=revision;int delay=portable?350:68;
         try{
             if(paused){
-                if(ink!=null)ink.reset();last=null;delay=350;return;
+                if(ink!=null)ink.reset();checked.doc=null;delay=350;return;
             }
             if(System.nanoTime()>nextIndex){
                 nextIndex=System.nanoTime()+TimeUnit.SECONDS.toNanos(30);
                 app.index.tick();
             }
             Document d=read();if(d==null)return;
+            Document prior=labelled;
+            if(editor==null&&prior!=null&&prior!=d){
+                boolean changedText=!prior.same(d);
+                State displayed=state;
+                if(changedText||displayed!=null&&displayed.selectionOnly&&!prior.sameCursor(d))later(()->{
+                    if(!paused&&generation==revision&&labelled==prior){
+                        view.sourceChanged(changedText);
+                        shown=-1; // Republish even on interrupted analysis followed by Undo.
+                    }
+                });
+            }
             Library lib=app.index.get();
             if(closed||paused)return;
-            boolean changed=lastLib!=lib||!d.same(last);
-            boolean cursor=changed||!d.sameCursor(last);
-            boolean ready=!changed&&afterTyping!=null&&(cursor||System.nanoTime()-revealAt>=0);
+            int reads=ProjectCommands.arrivals.get();
+            boolean changed=lastLib!=lib||reads!=lastReads||!d.same(checked.doc);
+            boolean cursor=changed||!d.sameCursor(checked.doc);
+            boolean ready=!changed&&checked.waiting!=null&&(cursor||System.nanoTime()-revealAt>=0);
             if(changed)editedAt=System.currentTimeMillis();
             if(changed){
+                Watch check=outdated(d,generation);
                 long start=System.nanoTime();
-                List<Finding> found=engine.check(lib,d);
+                engine.home=app.home;engine.live=true;
+                List<Finding> found;
+                try{
+                    found=check==null?engine.check(lib,d):engine.check(lib,d,()->!current(check));
+                }catch(CancellationException ex){
+                    if(check==null||current(check))throw ex;
+                    checked.doc=null;delay=8;return;
+                }finally{if(check!=null)check.done=true;}
                 latency=(System.nanoTime()-start)*1e-6;
                 // A same-length edit, tab switch or undo can finish during the scan.
                 if(w!=null&&(w.msg(d.editor,2183)!=d.bytes||!d.same(w.read(true)))){
-                    last=null;delay=8;return;
+                    checked.doc=null;delay=8;return;
                 }
-                if(portable&&!d.same(Main.onUI(this::snapshot))){last=null;delay=8;return;}
-                boolean typing=last!=null&&d.id.equals(last.id)&&!d.text.equals(last.text);
-                local=typing?whileTyping(d,found):found;
-                afterTyping=local==found?null:found;
-                if(afterTyping!=null)revealAt=System.nanoTime()+TimeUnit.MILLISECONDS.toNanos(300);
-                lastLib=lib;editedAt=System.currentTimeMillis();
-            }else if(ready){
-                local=afterTyping;afterTyping=null;
-            }
+                if(portable&&!d.same(Main.onUI(this::snapshot))){checked.doc=null;delay=8;return;}
+                checked.put(d,found);
+                if(checked.waiting!=null)revealAt=System.nanoTime()+TimeUnit.MILLISECONDS.toNanos(300);
+                lastLib=lib;lastReads=reads;editedAt=System.currentTimeMillis();
+            }else if(ready)checked.reveal();
             Agent.Answer a=answer;
             if(a!=null&&!a.query.stillValid(d))a=null;
             boolean reviewed=included!=a;
-            if(changed||reviewed||ready){merged=combine(local,a);included=a;}
+            if(changed||reviewed||ready){merged=combine(checked.local,a);included=a;}
             State previous=state;
-            boolean publish=cursor||reviewed||previous==null||!issue.isEmpty()||previous.rows!=merged||generation!=shown;
+            // The panel can still show an earlier version when the editor was busy at the last attempt.
+            boolean behind=previous!=null&&previous.doc!=d&&(!d.same(previous.doc)||!d.sameCursor(previous.doc));
+            boolean publish=cursor||reviewed||previous==null||behind||!issue.isEmpty()||previous.rows!=merged||generation!=shown;
             String suggestion=publish?(a!=null&&a.query.doc.sameCursor(d)&&!a.completion.isEmpty()?a.completion:Predict.get(lib,d)):previous.guess;
             if(closed||paused)return;
             if(ink!=null){if(inline)ink.update(d,merged);else ink.reset();}
-            State next=publish?new State(d,merged,suggestion,a!=null,latency):previous;
-            last=d;
+            State next=publish?new State(d,merged,suggestion,a!=null,latency,a!=null&&!a.query.whole):previous;
+            checked.doc=d;
             boolean active=w!=null&&w.foreground()==d.frame;
             boolean geometry=dock!=null&&(publish||System.nanoTime()-refreshed>(active?95000000L:200000000L));
             if(geometry||publish||System.nanoTime()-refreshed>600000000L){
@@ -258,10 +407,10 @@ final class Panel {
                 boolean inactiveInk=ink!=null&&ink.unavailable();
                 final boolean action=publish;
                 if(!closed&&!paused){
-                    refreshed=System.nanoTime();
+                    refreshed=System.nanoTime();long number=begun;
                     later(()->{
-                        if(closed||paused||generation!=revision)return;
-                        state=next;shown=generation;
+                        if(closed||paused||generation!=revision||number!=begun)return;
+                        state=next;shown=generation;labelled=d;
                         if(scene!=null)arrange(scene,d);
                         if(action){
                             if(answer!=null&&!answer.query.stillValid(d))answer=null;
@@ -277,7 +426,7 @@ final class Panel {
             // Typing or moving the cursor is a better activity signal than system focus
             // during screenshots, input-method popups and remote desktop sessions.
             boolean recent=System.currentTimeMillis()-editedAt<2100;
-            delay=afterTyping!=null?28:path!=null?380:portable?420:changed||cursor||recent?22:active?37:88;
+            delay=checked.waiting!=null?28:path!=null?380:portable?420:changed||cursor||recent?22:active?37:88;
         }catch(Throwable ex){
             if(closed)return;
             String msg=Main.message(ex);
@@ -293,7 +442,7 @@ final class Panel {
                 return;
             }
             if(!msg.equals(issue)){
-                issue=msg;last=null;
+                issue=msg;checked.doc=null;
                 if(ink!=null)try{ink.reset();}catch(Windows.Unavailable ignored){}
                 later(()->{
                     if(paused)return;

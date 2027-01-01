@@ -127,6 +127,9 @@ final class Codebook {
         return s.endsWith(".json")||s.endsWith(".csv");
     }
     static Codebook load(Path selected)throws IOException{
+        return load(selected,null);
+    }
+    static Codebook load(Path selected,Scan owner)throws IOException{
         Codebook db=new Codebook();
         if(selected==null)return db;
         List<Path> list;
@@ -139,7 +142,9 @@ final class Codebook {
         long size=0;
         for(Path f:list){
             if(!allowed(f))throw new IOException("dictionary() requires CSV, metadata JSON or a folder of these files.");
-            if((size+=LocalTable.attrs(f).size())>48000000L)throw new IOException("Dictionary files exceed 48 MB in total.");
+            var attrs=LocalTable.attrs(f);
+            if(owner!=null)owner.protect(f,attrs);
+            if((size+=attrs.size())>48000000L)throw new IOException("Dictionary files exceed 48 MB in total.");
             if(f.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".csv"))db.csv(f);else db.json(f);
             db.files++;
         }

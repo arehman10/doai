@@ -1,15 +1,15 @@
 * DoAI practice | Which cars cost at least $10,000? | 15 Dec 2026
 * Start with doai demo. Click the blank line above count for a prediction.
-* Fix the two underlines. Run this whole file to check your answer.
-
-* Stata skips this puzzle. The worked examples below use made-up data.
-if 0 {
+* Fix the two underlines. The tutorial never calls this practice program.
+tempname price_puzzle
+program define `price_puzzle'
+    version 17
     * What happens when the seller leaves price blank?
     generate byte expensive = price >= 10000
     
     count if expensive = 1
-}
-
+end
+program drop `price_puzzle'
 * On line 8, add if !missing(price). On line 10, compare with ==.
 * Try doai check in the Command window. Both marks should disappear.
 * Save a copy if you want to keep your edits.

@@ -16,21 +16,32 @@ final class ReleaseTests {
         check(test,"MISS");
         clean(safe,test);
         check(join(safe,"replace income = . if income < 0",test),"MISS");
-        for(String guard:List.of("drop if missing(income)","keep if !missing(income)","drop if income == .","assert income < .",
-            "keep if income < .","assert !mi(income, age)","drop if mi(income) | age > 90","isid income","replace income = 0 if missing(income)",
-            "assert income != .","keep if inrange(income, 0, 100)","keep if !(missing(income) | missing(age))"))clean(guard,test);
+        for(String guard:List.of("drop if income == .","assert income != .","keep if income != .")){
+            String text=join(guard,test);
+            check(text,"MISS");
+            Finding f=result(text).get(0);
+            equal(f.line,2);equal(f.level,Finding.Level.NOTE);
+            expect(f.detail.contains("extended")&&f.detail.contains("!missing(income)"),f.detail);
+            expect(!f.fix.isEmpty(),text);
+            check(text.substring(0,f.start)+f.fix+text.substring(f.end));
+        }
+        for(String guard:List.of("drop if missing(income)","keep if !missing(income)","assert income < .",
+            "keep if income < .","assert !mi(income, age)","drop if mi(income) | age == 18","isid income","replace income = 0 if missing(income)",
+            "keep if inrange(income, 0, 100)","keep if !(missing(income) | missing(age))"))clean(guard,test);
         for(String guard:List.of("assert !missing(income) if age > 18 & age < .","capture assert !missing(income)","drop if missing(income) & age < 5",
             "assert !missing(income) | age == 5","count if !missing(income)","assert missing(income)","isid income, missok",
             "keep if income < . | age < 5","drop if missing(age)"))check(join(guard,test),"MISS");
         // Anything that can change the values ends the guarantee.
         for(String change:List.of("use other, clear","merge 1:1 id using other, nogen","append using more","recode income (9 = .)",
-            "reshape wide x, i(id) j(t)","mvdecode income, mv(-9)","collapse (mean) income, by(id)","tsfill","quietly replace income = income / other",
+            "reshape wide income, i(id) j(t)","mvdecode income, mv(-9)","collapse (sd) income, by(id)","tsfill","quietly replace income = income / other",
             "destring income, replace force"))
             expect(result(join(safe,change,test)).stream().anyMatch(f->f.code.equals("MISS")),"Guard ends at "+change);
         for(String keep:List.of("replace other = . if income < 5","sort income","summarize income","generate double y = income","replace income = 5 in 1",
             "label variable income \"Income\"","drop other","egen g = group(income other)","by id: egen m = mean(income)"))clean(safe,keep,test);
         // Weak guards are not enough in a file that uses extended missing values.
-        check(join("replace other = .a if other == 5","drop if income == .",test),"MISS");
+        check(join("replace income = .a if income == 5","drop if income == .",test),"MISS");
+        // reshape wide stops when income is not the same in all rows of an id, so it does not change it.
+        clean(safe,"reshape wide x, i(id) j(t)",test);
         // Loops, branches and programs.
         clean("foreach v in income age {","    assert !missing(`v')","}",test);
         check(join(safe,"foreach v in income age {","    replace `v' = . if `v' < 0","}",test),"MISS");
@@ -39,7 +50,7 @@ final class ReleaseTests {
         check(join("capture {","    assert !missing(income)","}",test),"MISS");
         check(join(safe,"program define change","    replace income = .","end","change",test),"MISS");
         clean(safe,"preserve","replace income = .","restore",test);
-        check(join("preserve",safe,"restore",test),"MISS");
+        clean("preserve",safe,"restore",test);check(join("preserve","keep if female == 1",safe,"restore",test),"MISS");
         // Values that are never missing.
         clean("generate byte late = delay > 5 if !missing(delay)","generate byte one = 1","keep if one > 0");
         clean("bysort id: generate n = _n","keep if n > 1");
@@ -53,7 +64,7 @@ final class ReleaseTests {
         String detail=result(join(safe,"replace income = . if income < 0",test)).get(0).detail;
         expect(detail.contains("Line 1")&&detail.contains("line 2"),"Explain why the earlier guard does not count  "+detail);
         for(String[] row:new String[][]{{"!missing(x)","1"},{"x<.","1"},{"x>5&x<.","1"},{"x>5","0"},{"x<.|y<.","0"},{"!(missing(x)|y>5)","1"},
-            {"!(missing(x)&y>5)","0"},{"!missing(x,y)","1"},{"inlist(x,1,2)","1"},{"inrange(x,0,5)","1"},{"inrange(x,0,.)","0"}})
+            {"!(missing(x)&y>5)","0"},{"!missing(x,y)","1"},{"inlist(x,1,2)","1"},{"inrange(x,0,5)","1"},{"inrange(x,0,.)","1"},{"!inrange(x,0,.)","0"}})
             equal(Guards.holds(row[0],true,0).contains("x"),row[1].equals("1"));
     }
 
@@ -193,11 +204,19 @@ final class ReleaseTests {
     private static void release()throws Exception{
         String ado=Files.readString(Path.of("files","doai.ado")),pkg=Files.readString(Path.of("doai.pkg")),help=Files.readString(Path.of("files","doai.sthlp"));
         expect(ado.startsWith("*! version "+Main.VERSION+" "),"Version in doai.ado");
+        // A slow check once ended with "did not respond in time", and the next call then showed its report.
+        expect(ado.contains("cond(inlist(\"`action'\", \"check\", \"scan\"), 6000, 80)"),"doai check waits for a long do-file");
+        String bridge=Files.readString(Path.of("bridge","DoaiBridge.java"));
+        expect(bridge.contains("reply=Path.of(Macro.getLocal(\"report\")+\"-\"+ ++calls);")&&bridge.contains("key.equals(\"report\")?reply.toString()"),"Each call has its own reply file");
         expect(pkg.contains("Java edition "+Main.VERSION+"\n")||pkg.contains("Java edition "+Main.VERSION+"\r\n"),"Version in doai.pkg");
         expect(help.contains("version "+Main.VERSION),"Version in doai.sthlp");
         for(String part:ado.split("(?m)^program define ",-1))
             if(!part.startsWith("*!"))expect(part.lines().skip(1).limit(4).anyMatch(s->s.strip().equals("version 17")),"Version statement in "+part.lines().findFirst().get());
         expect(ado.lines().allMatch(s->s.length()<245)&&ado.chars().allMatch(c->c<128),"Plain ado-file");
+        // Stata expands the command after a one-line if a second time. A macro in the user's text would then lose its name or run.
+        expect(ado.lines().map(String::strip).noneMatch(s->s.startsWith("if ")&&s.contains("macval(")&&!s.endsWith("{")),"Text of the user after a one-line if");
+        // An apostrophe in quotes, as in s == "'", ends the string that Stata is reading.
+        expect(ado.lines().noneMatch(s->s.contains("display")&&s.contains("macval(row)")),"The report as a string");
         expect(help.chars().allMatch(c->c<128),"Plain help file");
     }
     static void run(Path tmp)throws Exception{

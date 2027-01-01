@@ -74,8 +74,31 @@ final class Ink {
         cursor=0;
         if(release)Arrays.fill(slots,-1);
     }
-    void reset(){wipe(true);h=0;source=null;items=null;marks=List.of();disabled=false;}
-    void update(Document d,List<Finding> rows){
+    synchronized void reset(){wipe(true);h=0;source=null;items=null;marks=List.of();disabled=false;}
+    /** Reapply even an identical result after the editor has changed and restored the bytes. */
+    synchronized void invalidate(){source=null;}
+    /** Use the edited text for byte offsets. Removed lines can shift all subsequent indicators. */
+    static int[] span(Document d,int first,int last){
+        if(first<1||first>d.count()||last<first)return null;
+        int lo=d.lineStart(first),hi=last<d.count()?d.lineStart(last+1):d.text.length();
+        if(hi<=lo)return null;
+        if(d.text.length()==d.bytes)return new int[]{lo,hi-lo};
+        return new int[]{Document.utf8(d.text,0,lo),Document.utf8(d.text,lo,hi)};
+    }
+    /** A slow check can outlast the visible edit. Clear only our invalidated
+     * indicators on the confirmed changed lines. Never cross a completed repaint. */
+    synchronized void changed(Document d,int first,int last){
+        if(source!=null||cursor==0||disabled||h==0||h!=d.editor||!w.valid(h))return;
+        int[] bytes=span(d,first,last);
+        if(bytes==null||w.msg(h,2183)!=d.bytes)return;
+        long old=w.msg(h,2501),value=w.msg(h,2503);
+        try{
+            for(int k=0;k<2;k++)if(owned(k)){
+                w.msg(h,2500,slots[k]);w.msg(h,2505,bytes[0],bytes[1]);
+            }
+        }finally{if(w.valid(h)){w.msg(h,2500,old);w.msg(h,2502,value);}}
+    }
+    synchronized void update(Document d,List<Finding> rows){
         if(h!=0&&h!=d.editor)reset();
         if(items!=rows||!d.same(source)){
             if(cursor>0)wipe(false);

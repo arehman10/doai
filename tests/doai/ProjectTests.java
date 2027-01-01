@@ -215,9 +215,35 @@ final class ProjectTests {
             equal(csv[1],csv[0]);equal(text[1],text[0]);equal(project[1],project[0]);expect(project[0]>=20,"enough findings between files "+project[0]);
         }
     }
+    /** An error in one file costs only this file, whether the files are read one by one or several at once. */
+    private void oneFails()throws Exception{
+        Path folder=Files.createDirectory(dir.resolve("one fails"));
+        for(int i=0;i<30;i++)Files.writeString(folder.resolve(String.format("%02d.do",i)),i==7||i==19?"ren oldtype newtype\ngen x == 1\n":"ren oldtype newtype\ngen big=1 if fee>5\n");
+        // The set of rules to leave out is asked about each finding. Here it fails for one rule.
+        String rule=Checks.inspect(db,Tests.draft("gen x == 1\n"),null,Set.of(),ProjectCommands.NONE).rows.get(0).code;
+        Set<String> broken=new AbstractSet<>(){
+            public boolean contains(Object x){if(x.equals(rule))throw new IllegalStateException();return false;}
+            public Iterator<String> iterator(){return Collections.emptyIterator();}
+            public int size(){return 1;}
+        };
+        String[] text=new String[2],csv=new String[2];
+        for(int k=0;k<2;k++){
+            Path out=dir.resolve("one fails "+k+".csv");Scan scan=new Scan(folder,out,null,db,null,null,null,false,false,broken);
+            if(k==0)scan.together=Integer.MAX_VALUE;
+            text[k]=scan.run().replace(out.toString(),"");csv[k]=Files.readString(out);equal(scan.skipped,2L);equal(scan.files,28L);
+        }
+        equal(csv[1],csv[0]);equal(text[1],text[0]);expect(csv[0].contains("could not finish for this file (IllegalStateException)"),"the reason is in the report");
+        // The calls that a reader keeps for later can fail too.
+        Project project=new Project(Codebook.load(null));Project.Reader reader=project.new Reader("a.do",Tests.draft("gen x=1\n"),true);
+        var kept=Project.Reader.class.getDeclaredField("kept");kept.setAccessible(true);
+        @SuppressWarnings("unchecked") List<Runnable> calls=(List<Runnable>)kept.get(reader);calls.add(()->{throw new StackOverflowError();});
+        var close=Arrays.stream(Scan.class.getDeclaredMethods()).filter(m->m.getName().equals("close")).findFirst().get();close.setAccessible(true);
+        Object left=close.invoke(null,null,reader);var problem=left.getClass().getDeclaredField("problem");problem.setAccessible(true);
+        expect(String.valueOf(problem.get(left)).contains("StackOverflowError"),"the kept calls are covered");
+    }
     static void run(Path root)throws Exception{
         ProjectTests p=new ProjectTests(root);
-        p.transformations();p.dictionaries();p.manifests();p.sideBySide();
+        p.transformations();p.dictionaries();p.manifests();p.sideBySide();p.oneFails();
         for(String x:List.of("0*rate","(a+b)/c","amount /","rate*(1/0)","fn(a)/b","`x'/d","(".repeat(15)+"a"+")".repeat(15)))
             expect(Product.parse(x).isEmpty(),"Reject ambiguous "+x);
         for(String x:List.of("100*(x/y)","x/y*100","x/(y/100)")){

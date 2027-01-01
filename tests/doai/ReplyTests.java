@@ -38,6 +38,18 @@ final class ReplyTests {
         equal(a.code,SAMPLE);
         equal(a.findings.get(0).fix,SAMPLE);
         SwingUtilities.invokeAndWait(()->checkView(a));
+        SwingUtilities.invokeAndWait(ReplyTests::checkSuggestion);
+    }
+    /** A long suggestion in the checks panel: smaller letters, then more lines, then … with all of the text in the tooltip. */
+    static void checkSuggestion(){
+        JTextArea t=Ui.text("",false,false);String brief="wage>5 if !missing(wage)",full="employed==1 & hours>=35 & "+"household_income<9 & ".repeat(12)+"age>65 if !missing(hours, age)";
+        int one=ChecksPane.fitted(t,brief,350,4,0);equal(t.getText(),brief);equal(t.getFont().getSize(),13);expect(t.getToolTipText()==null,"no tooltip");
+        equal(ChecksPane.fitted(t,brief,350,4,60),60);
+        int some=ChecksPane.fitted(t,full,350,40,0);equal(t.getText(),full);equal(t.getFont().getSize(),11);expect(some>4*one&&t.getToolTipText()==null,"all lines");
+        int two=ChecksPane.fitted(t,full,350,2,0);expect(two<some/2&&t.getText().endsWith(" …")&&full.startsWith(t.getText().replace(" …",""))&&t.getText().length()>60,"two lines "+t.getText());
+        expect(t.getToolTipText().contains("household_income&lt;9 &amp; age&gt;65"),"all of the text in the tooltip");
+        for(int width:new int[]{1,12,20,60})expect(ChecksPane.fitted(t,full,width,1,28)>0,"narrow panel");
+        equal(ChecksPane.fitted(t,brief,350,4,0),one);equal(t.getText(),brief);
     }
     static void checkView(Agent.Answer a){
         AtomicReference<String> copied=new AtomicReference<>();
@@ -83,6 +95,12 @@ final class ReplyTests {
         equal(count(r),10);equal(r.latest,"");
         for(Component c:r.getComponents())if(c instanceof JButton)((JButton)c).doClick(0);
         equal(count(r),11);
+        // Notes wait behind a button when something weighs more.
+        rows.clear();rows.add(new Finding(4,0,0,Finding.Level.NOTE,"AI","Note","","di 4"));rows.add(new Finding(3,0,0,Finding.Level.WARNING,"AI","Risk","","di 3"));rows.add(new Finding(2,0,0,Finding.Level.NOTE,"AI","Note","","di 2"));
+        r.reset();r.answer(new Agent.Answer(a.query,a.model,"Review","","",rows),true);
+        equal(count(r),1);
+        for(Component c:r.getComponents())if(c instanceof JButton){equal(((JButton)c).getText(),"Show 2 notes");((JButton)c).doClick(0);}
+        equal(count(r),3);
         String big="display 42\n".repeat(3000)+"display 0";
         StataCode longCode=new StataCode(big,"Stata",false,copied::set);
         longCode.copy.doClick(0);equal(copied.get(),big);

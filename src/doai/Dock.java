@@ -85,12 +85,12 @@ final class Dock {
         return new Layout(mode.equals("strip")?"strip":"bottom",new Rectangle(0,0,width,height-size),new Rectangle(0,height-size,width,size));
     }
     static final class Badge {
-        final int x,y,height,space;
+        final int line,x,y,height,space;
         final Finding.Level level;
         final String text;
         final boolean prediction,editing;
-        Badge(int x,int y,int height,int space,Finding.Level l,String text,boolean pred,boolean activeLine){
-            this.x=x;this.y=y;this.height=height;this.space=space;level=l;this.text=text;this.prediction=pred;this.editing=activeLine;
+        Badge(int line,int x,int y,int height,int space,Finding.Level l,String text,boolean pred,boolean activeLine){
+            this.line=line;this.x=x;this.y=y;this.height=height;this.space=space;level=l;this.text=text;this.prediction=pred;this.editing=activeLine;
         }
     }
     static final class Scene {
@@ -128,12 +128,12 @@ final class Dock {
             int x=(int)w.msg(h,2164,0,mark.eol);
             int pad=(int)Math.ceil(12*dpi);x+=pad;
             if(y<0||y+height>area.height||x<35*dpi||x+40*dpi>=area.width)continue;
-            scene.badges.add(new Badge(x,y,height,area.width-x-pad,f.level,f.title,false,f.line==activeLine));last=f.line;
+            scene.badges.add(new Badge(f.line,x,y,height,area.width-x-pad,f.level,f.title,false,f.line==activeLine));last=f.line;
         }
         if(!guess.isEmpty()&&d.caret()&&w.foreground()==d.frame&&w.msg(h,2102)==0&&w.msg(h,2202)==0){
             int y=(int)w.msg(h,2165,0,d.byteCaret),x=(int)w.msg(h,2164,0,d.byteCaret)+2;
             if(x>18*dpi&&x+45*dpi<area.width&&y>=0&&y+height<=area.height&&scene.badges.stream().noneMatch(b->b.y==y))
-                scene.badges.add(new Badge(x,y,height,area.width-x-(int)(8*dpi),Finding.Level.NOTE,guess,true,false));
+                scene.badges.add(new Badge(d.line(d.start),x,y,height,area.width-x-(int)(8*dpi),Finding.Level.NOTE,guess,true,false));
         }
         if(w.msg(h,2152)!=first||w.msg(h,2398)!=left||w.msg(h,2183)!=d.bytes||w.active(d.frame)!=h)throw Windows.busy();
         return scene;
@@ -145,6 +145,7 @@ final class Dock {
         final JLabel label;
         final long style,ex;
         long attached;
+        int line;
         boolean showing,owned;
         Rectangle placed;
         Surface(boolean passive){
@@ -225,6 +226,8 @@ final class Dock {
         restore();if(pane!=null)pane.dispose();pane=null;
     }
     void hide(){for(Surface b:pool)b.hide();}
+    /** Labels on these lines describe text that is no longer there. */
+    void hide(int first,int last){for(Surface b:pool)if(b.showing&&b.line>=first&&b.line<=last)b.hide();}
     void close(){
         release();
         for(Surface b:pool)b.dispose();
@@ -317,7 +320,7 @@ final class Dock {
             // The underline and panel still carry the finding when neither label fits.
             if(width==0)continue;
             if(width!=natural)full=shortName;
-            b.attach(t.root);
+            b.attach(t.root);b.line=spec.line;
             b.label.setText(full);b.label.setFont(font);
             b.label.setForeground(new Color(spec.prediction?0x376B6A:error?0x9E2630:0x834900));
             b.label.setBackground(new Color(spec.prediction?0xEBF5F4:error?0xFFE7E5:0xFFF0CC));

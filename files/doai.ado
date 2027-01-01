@@ -1,4 +1,4 @@
-*! version 1.1.1   26dec2026   Attique Ur Rehman
+*! version 1.2.0   31dec2026   Attique Ur Rehman
 program define doai, rclass
     version 17
     // Default to a live connection to the current Do-file Editor.
@@ -203,7 +203,9 @@ program define doai, rclass
     }
     // Wait in short steps inside Java, so Break still works between them.
     local ready 0
-    local polls = cond("`action'"=="scan", 6000, 80)
+    local reportfailed 0
+    // A do-file of 90,000 lines needs more than 8 seconds.
+    local polls = cond(inlist("`action'", "check", "scan"), 6000, 80)
     forvalues i = 1/`polls' {
         capture quietly javacall DoaiBridge await, classpath("`dir'")
         if _rc {
@@ -215,10 +217,17 @@ program define doai, rclass
         if `ready' | "`worker'" == "0" continue, break
     }
     if !`ready' {
+        if `reportfailed' {
+            display as error "DoAI could not write its reply. Check your temporary folder."
+            if "`action'" == "scan" & `"`macval(saving)'"' != "" {
+                display as error "The CSV may already have been saved. Check it before repeating the scan."
+            }
+            exit 603
+        }
         display as error "DoAI did not respond in time. Check java query and the package installation."
         exit 603
     }
-    tempname fh
+    tempname fh text
     capture file open `fh' using `"`report'"', read text
     if _rc {
         // A virus scanner can hold a new file for a moment.
@@ -245,7 +254,10 @@ program define doai, rclass
     }
     file read `fh' row
     while r(eof) == 0 {
-        if `"`macval(row)'"' != "" display as text _asis `"`macval(row)'"'
+        // The text goes through a scalar. In a string, Stata would expand a macro of the
+        // do-file, and an apostrophe in quotes would end the string.
+        mata: st_strscalar("`text'", st_local("row"))
+        if scalar(`text') != "" display as text _asis scalar(`text')
         file read `fh' row
     }
     file close `fh'
@@ -279,8 +291,13 @@ program define doai_saving
     _parse comma file 0 : 0
     syntax [, REPLACE]
     gettoken name rest : file, quotes
-    if `"`macval(rest)'"' == "" local file `macval(file)'
-    else local file = strtrim(`"`macval(file)'"')
+    // In blocks, because Stata expands the command after a one-line if twice.
+    if `"`macval(rest)'"' == "" {
+        local file `macval(file)'
+    }
+    else {
+        local file = strtrim(`"`macval(file)'"')
+    }
     if `"`macval(file)'"' == "" {
         display as error "Specify a filename in saving()."
         exit 198

@@ -15,7 +15,10 @@ final class AgentTests {
         throw new AssertionError("Expected the request to be blocked");
     }
     private static Agent.Query prompt(Document d)throws Exception{
-        return Agent.prepare(d,db,"codex",Provider.DEFAULT,LOW,"",false,false,List.of());
+        return prompt(d,null);
+    }
+    private static Agent.Query prompt(Document d,Path home)throws Exception{
+        return Agent.prepare(d,db,"codex",Provider.DEFAULT,LOW,"",false,false,List.of(),ProjectCommands.place(d,home,false));
     }
     private static Document tab(String id,String text){
         return new Document(id,"Practice",text,100,200,text.length(),text.length(),text.length(),text.length(),true,true);
@@ -32,7 +35,7 @@ final class AgentTests {
             var claude=Provider.arguments("claude","opus",e);
             equal(claude.get(claude.indexOf("--effort")+1),e.flag);equal(claude.lastIndexOf("--effort"),claude.indexOf("--effort"));
             expect(e.seconds>wait&&e.seconds%60==0,"A deeper review waits longer");wait=e.seconds;
-            var q=Agent.prepare(tab("alpha","count if age = 1"),db,"claude","opus",e,"",true,false,List.of());
+            var q=Agent.prepare(tab("alpha","count if age = 1"),db,"claude","opus",e,"",true,false,List.of(),ProjectCommands.Place.NOWHERE);
             equal(q.effort,e);equal(Agent.parse(q,"{\"summary\":\"\",\"completion\":\"\",\"findings\":[]}","").effort,e.title);
         }
         equal(EXTRA.flag,"xhigh");
@@ -95,21 +98,43 @@ final class AgentTests {
         var answer=Agent.parse(q,encode(reply),"");
         equal(answer.completion,"");equal(answer.findings.get(0).start,selection.start);equal(answer.findings.get(0).line,2);
         expect(answer.model.contains("unreported"),"model disclosure");
+        // Codex lists its models with a priority. The first visible one answers when none is chosen.
+        List<String> offered=new ArrayList<>(List.of(Provider.DEFAULT));
+        equal(Provider.catalogue(object("{\"models\":[{\"slug\":\"b-2\",\"visibility\":\"list\",\"priority\":2},{\"slug\":\"hidden\",\"visibility\":\"hide\",\"priority\":0},"
+            +"{\"slug\":\"a-1\",\"visibility\":\"list\",\"priority\":1},{\"slug\":\"c-3\",\"visibility\":\"list\"}]}"),offered),"a-1");
+        equal(offered,List.of(Provider.DEFAULT,"b-2","a-1","c-3"));
+        equal(Provider.catalogue(object("{\"models\":[]}"),new ArrayList<>()),"");
+        equal(Provider.unreported("codex","b-2"),"Requested b-2");
+        equal(Provider.unreported("claude",Provider.DEFAULT),"Client default · model unreported");
         for(int bad:List.of(0,1,3,9999)){
             message.put("line",bad);blocked(()->Agent.parse(q,encode(reply),""));
         }
         message.put("line",2.5);blocked(()->Agent.parse(q,encode(reply),""));
         message.put("line",2);message.put("severity","unknown");blocked(()->Agent.parse(q,encode(reply),""));
         blocked(()->Agent.parse(q,"not JSON",""));
+        // The prompt names the commands that other files define, and only those that the code uses.
+        Path near=Files.createDirectories(root.resolve("prompt"));
+        Files.writeString(near.resolve("tools.do"),"program scorezone\nend\nprogram private_name\nend\n");Files.writeString(near.resolve("use.do"),"scorezone price\n");
+        String sent=prompt(Document.file(near.resolve("use.do"))).prompt;
+        expect(sent.contains("define these commands: scorezone.\n")&&!sent.contains("private_name"),"project commands in the prompt");
+        // An open tab shows its name only, without .do where Windows hides file endings. The do-file can be in a subfolder.
+        Files.writeString(Files.createDirectories(near.resolve("steps")).resolve("later.do"),"scorezone price\n");
+        for(String title:List.of("use.do","use","later")){
+            Document open=new Document("tab",title,"scorezone price\n",100,200,0,0,0,16,true,true);
+            expect(prompt(open,near).prompt.contains("define these commands: scorezone.\n")&&!prompt(open,near).prompt.contains("private_name"),"project commands for the tab "+title);
+            expect(!prompt(open,null).prompt.contains("define these commands"),"a tab without a folder");
+        }
+        expect(!prompt(new Document("tab","Untitled1","scorezone price\n",100,200,0,0,0,16,true,true),near).prompt.contains("define these commands"),"a tab that is not saved");
+        expect(!who.prompt.contains("define these commands"),"nothing to name");
         message.put("line",1);message.put("severity","error");
         var old=Agent.parse(who,encode(reply),"test-model");
-        var follow=Agent.prepare(doc,db,"codex",Provider.DEFAULT,LOW,"why?",true,false,List.of(old));
+        var follow=Agent.prepare(doc,db,"codex",Provider.DEFAULT,LOW,"why?",true,false,List.of(old),ProjectCommands.Place.NOWHERE);
         expect(follow.prompt.contains("Earlier turns")&&follow.prompt.contains(old.summary),"short conversation");
         for(Document fresh:List.of(selection,tab("beta",doc.text))){
-            var next=Agent.prepare(fresh,db,"codex",Provider.DEFAULT,LOW,"why?",false,false,List.of(old));
+            var next=Agent.prepare(fresh,db,"codex",Provider.DEFAULT,LOW,"why?",false,false,List.of(old),ProjectCommands.Place.NOWHERE);
             expect(!next.prompt.contains(old.summary),"isolate tabs and excerpts");
         }
-        var different=Agent.prepare(doc,db,"claude",Provider.DEFAULT,LOW,"why?",true,false,List.of(old));
+        var different=Agent.prepare(doc,db,"claude",Provider.DEFAULT,LOW,"why?",true,false,List.of(old),ProjectCommands.Place.NOWHERE);
         expect(!different.prompt.contains(old.summary),"isolate clients");
         for(String p:List.of("codex","claude")){
             var events=new Agent.Events(p,x->{});

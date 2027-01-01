@@ -18,7 +18,6 @@ final class Project {
     private static final Pattern ONE=Pattern.compile("^\\(*\\s*("+V+")\\s*==\\s*(-?[0-9]{1,12})\\s*\\)*$");
     private static final Pattern INLIST=rx("^inlist\\(\\s*("+V+")\\s*,\\s*([-0-9,\\s]++)\\)\\s*(?:==\\s*1)?$");
     private static final Pattern POS=Pattern.compile("^\\s*\\(*\\s*("+V+")\\s*>\\s*0(?:\\.0+)?(?=\\s*(?:[)&]|$))");
-    private static final Pattern TOTAL=rx("^(?:sum|total)\\(\\s*("+V+")\\s*\\)(?:\\s*,.*)?$");
     private static final Pattern WEIGHT=rx("\\[\\s*(?:(?:p|a|i|f)(?:w(?:eight)?)?)\\s*=\\s*([^\\]]{1,140})\\]");
     private static final Pattern MEDIAN=rx("\\(\\s*(?:p50|med(?:ian)?)\\s*\\)");
     private static final Pattern BY=rx("\\bby\\s*\\(([^)]{1,260})\\)");
@@ -29,7 +28,8 @@ final class Project {
     private static final Pattern MACRO=Pattern.compile("^`("+V+")'$");
     private static final Pattern REPLACE_MISSING=rx("(?<![\\w.$`])("+V+")\\s*==\\s*\\.(?![\\w.])|\\b(?:mi|missing)\\(\\s*("+V+")\\s*\\)");
     private static final Pattern LABEL=rx("^lab(?:el)?\\s+var(?:iable)?\\s+("+V+")\\s+~");
-    private static final Pattern INPUT=rx("^(?:use|do|include|run)\\s+(?:using\\s+)?([^,\\s]+)");
+    private static final Pattern INPUT=rx("^(?:u(?:se?)?|sysuse|webuse|do|include|ru(?:n)?|import\\s++(?:delim\\w*|excel|sas|spss|fda))\\s+(?:using\\s+)?([^,\\s]+)");
+    private static final Pattern USING=rx("(?<!\\S)using\\s++([^,\\s]++)");
     private static final Pattern DROP=rx("^drop\\s+("+V+")\\s*$");
     private static final Pattern BAD_SIGNAL=rx("(?<![\\w.])(?:if|in)\\b");
     private static final Pattern ALTERNATIVES=Pattern.compile("(?<![\\w.`$])("+V+")\\s*==\\s*(-\\d{1,9}|\\.[a-z])\\s*\\|\\s*\\1\\s*==\\s*(-\\d{1,9}|\\.[a-z])(?![\\w.])");
@@ -46,16 +46,17 @@ final class Project {
     private final Map<String,List<Cleanup>> erased=new LinkedHashMap<>();
     private final List<SpecialUse> consumers=new ArrayList<>();
     private final Map<String,Alert> issues=new LinkedHashMap<>();
+    private final Map<At,Alert> siblings=new LinkedHashMap<>();
     private final Map<String,List<Rate>> rates=new HashMap<>();
     private final Map<String,List<Alias>> aliases=new HashMap<>();
     private final List<Blend> blends=new ArrayList<>();
-    private final List<Median> medians=new ArrayList<>();
-    private final Map<String,List<Rate>> normalized=new HashMap<>();
+    private final ProjectData data;
+    private final ProjectImports imports=new ProjectImports();
     private final Map<String,List<Binary>> binaries=new HashMap<>();
     private final List<Flag> pendingZeros=new ArrayList<>();
     private final List<Multiply> amounts=new ArrayList<>();
-    Project(Codebook book){this.book=book;}
-    private static final class At {
+    Project(Codebook book){this.book=book;data=new ProjectData(this);}
+    static final class At {
         final String file;
         final int line,column,block;
         At(String file,int line,int column,int block){this.file=file;this.line=line;this.column=column;this.block=block;}
@@ -65,15 +66,18 @@ final class Project {
         final At at;final String rule,title,why;
         Alert(At a,String r,String title,String why){at=a;rule=r;this.title=title;this.why=why;}
     }
-    private void warn(At ref,String rule,String title,String why){
+    void warn(At ref,String rule,String title,String why){
         if(issues.size()>=MAX_ALERTS){limited=true;return;}
         String key=ref.file+'\n'+ref.line+"/"+ref.column+"/"+rule;
         issues.putIfAbsent(key,new Alert(ref,rule,title,why));
     }
+    /** The ordered analysis owns a missing-initialized map, including any
+     * subsequent fills in another do-file. Do not report its earlier snapshot. */
+    void sequential(At branch){siblings.remove(branch);}
     private static <T> void save(Map<String,List<T>> index,String key,T value){
         index.computeIfAbsent(key,k->new ArrayList<>()).add(value);
     }
-    private static String leaf(String path){
+    static String leaf(String path){
         String x=path.replace('\\','/');
         return x.substring(x.lastIndexOf('/')+1).toLowerCase(Locale.ROOT);
     }
@@ -121,10 +125,6 @@ final class Project {
     private static final class Alias {
         final At at;final Codebook.Variable original,target;
         Alias(At a,Codebook.Variable original,Codebook.Variable target){at=a;this.original=original;this.target=target;}
-    }
-    private static final class Median {
-        final At at;final String weight;
-        Median(At at,String w){this.at=at;weight=w;}
     }
     private static final class Binary {
         final At at;final String target,field;final Map<String,String> codes=new LinkedHashMap<>();
@@ -176,7 +176,7 @@ final class Project {
         final Map<String,Set<String>> converted=new LinkedHashMap<>();
         final Map<String,At> conversions=new HashMap<>();
         final Set<String> untracked=new HashSet<>();
-        final Map<String,String> locals=new HashMap<>(),sums=new HashMap<>(),direct=new HashMap<>();
+        final Map<String,String> locals=new HashMap<>(),direct=new HashMap<>();
         final Map<String,Rate> currentRates=new HashMap<>();
         final Map<String,Tally> counts=new LinkedHashMap<>();
         final List<Collapse> collapses=new ArrayList<>();
@@ -264,11 +264,14 @@ final class Project {
             }
             pendingZeros.addAll(flags.values());
             amounts.addAll(products.values());
-            renamed.clear();sums.clear();direct.clear();currentRates.clear();groups.clear();recodes.clear();
+            renamed.clear();direct.clear();currentRates.clear();groups.clear();recodes.clear();
             converted.clear();conversions.clear();untracked.clear();
             initial.clear();flags.clear();products.clear();any.clear();all.clear();input="";block=++serial;
         }
         void finish(){
+            // A comments-only file contributes no visits. Register it in
+            // folder order so its physical lines still require validation.
+            if(!imports.closed)imports.document(this);
             boundary();
             for(Collapse c:collapses)for(String prefix:c.counts){
                 Tally t=counts.get(prefix);if(t==null||t.gate<=0)continue;
@@ -284,25 +287,46 @@ final class Project {
                 }
             }
         }
-        private String argument(int pos,String s){
-            int q=s.indexOf('~');
-            if(q>=0)return LocalFlow.literal(doc,pos+q);
-            Matcher m=INPUT.matcher(s);return m.find()?m.group(1):"";
+        private String argument(int pos,String s,boolean script){
+            // An explicit using follows optional variables and filters. A quoted
+            // filter, worksheet option or script argument is not the filename.
+            Matcher m=USING.matcher(s);
+            if(script||!m.find()){
+                m=INPUT.matcher(s);if(!m.find())return "";
+            }
+            return m.group(1).equals("~")?LocalFlow.literal(doc,pos+m.start(1)):m.group(1);
+        }
+        private String dataset(int pos,String s){
+            String name=argument(pos,s,false),key=Codebook.source(name);
+            // For an explicit but unresolved input, consult unscoped definitions
+            // only. Empty source also allows a unique, source-specific fallback.
+            return key.isEmpty()||name.indexOf('$')>=0||name.indexOf('`')>=0?"?":key;
         }
         void visit(int pos,String s,String cmd){
-            if(keep(()->visit(pos,s,cmd)))return;
+            visit(pos,s,cmd,true);
+        }
+        void visit(int pos,String s,String cmd,boolean unconditional){
+            if(keep(()->visit(pos,s,cmd,unconditional)))return;
             if(facts>=MAX_FACTS){limited=true;return;}
+            if(!imports.closed)imports.visit(this,pos,s,cmd,unconditional);
+            if(unconditional&&s.length()<=6000){
+                if(cmd.equals("use")||cmd.equals("sysuse")||cmd.equals("webuse")||cmd.equals("import")||
+                        cmd.equals("insheet")||cmd.equals("infile")||cmd.equals("infix"))
+                    data.load(loc(pos),dataset(pos,s));
+                else if(ProjectData.TRACK.contains(cmd))data.visit(loc(pos),cmd,s,doc,pos);
+            }
             if(cmd.equals("use")||cmd.equals("clear")||cmd.equals("import")||cmd.equals("end")||cmd.equals("program")){
                 boundary();
-                if(cmd.equals("use"))input=Codebook.source(argument(pos,s));
+                if(cmd.equals("use")||cmd.equals("import"))input=dataset(pos,s);
                 return;
             }
             if(cmd.equals("do")||cmd.equals("run")||cmd.equals("include")){
-                String next=leaf(argument(pos,s));
+                String next=leaf(argument(pos,s,true));
                 if(!next.isBlank()&&next.indexOf('`')<0&&next.indexOf('$')<0){
                     if(!next.contains("."))next+=".do";
                     Map<String,Integer> steps=calls.computeIfAbsent(file,k->new LinkedHashMap<>());
                     steps.putIfAbsent(next,steps.size());facts++;
+                    if(unconditional)data.call(loc(pos),next,cmd.equals("include"));
                 }
                 return;
             }
@@ -324,7 +348,11 @@ final class Project {
                 }
                 return;
             }
-            if(cmd.equals("collapse")){collapse(s,pos);return;}
+            if(cmd.equals("collapse")){
+                collapse(s,pos,unconditional);
+                if(unconditional)data.load(loc(pos),"");
+                return;
+            }
             if(cmd.equals("rename")||cmd.equals("ren")){
                 Matcher m=LocalFlow.RENAME.matcher(s);
                 if(m.matches()){
@@ -348,7 +376,7 @@ final class Project {
                 Matcher m=DROP.matcher(s);if(m.matches()){
                     String x=m.group(1);initial.remove(x);flags.remove(x);renamed.remove(x);direct.remove(x);
                     Rate r=currentRates.remove(x);if(r!=null)r.until=loc(pos);
-                    sums.remove(x);products.remove(x);untracked.add(x);
+                    products.remove(x);untracked.add(x);
                 }
                 return;
             }
@@ -375,16 +403,15 @@ final class Project {
             facts++;
             if(!book.fields.isEmpty()&&(cmd.equals("generate")||cmd.equals("egen")||cond.isEmpty()||
                     !right.startsWith(".")&&!right.startsWith("-")))untracked.add(target);
-            if(cmd.equals("egen")){
-                Matcher total=TOTAL.matcher(right);
-                if(total.matches())sums.put(target,total.group(1));
-                return;
-            }
+            List<Product> terms=right.indexOf('/')<0&&right.indexOf('*')<0?List.of():Product.parse(right);
+            if(unconditional)data.write(at,cmd,target,right,cond,terms.size()==1?terms.get(0):null);
+            else if(cmd.equals("replace"))data.uncertain(at,target);
+            if(cmd.equals("egen"))return;
             boolean generate=cmd.equals("generate");
             if(generate||cond.isEmpty()){
                 Rate old=currentRates.remove(target);
                 if(old!=null)old.until=at;
-                direct.remove(target);initial.remove(target);flags.remove(target);products.remove(target);sums.remove(target);
+                direct.remove(target);initial.remove(target);flags.remove(target);products.remove(target);
             }
             if(VALUE.matcher(right).matches()){
                 if(generate&&cond.isEmpty()&&(right.startsWith("-")||right.startsWith(".")))initial.put(target,right);
@@ -405,7 +432,6 @@ final class Project {
                 return;
             }
             if(right.indexOf('/')<0&&right.indexOf('*')<0)return;
-            List<Product> terms=Product.parse(right);
             if(terms.size()>1){
                 String d=null;
                 for(Product term:terms){
@@ -419,8 +445,6 @@ final class Project {
                 if(expr.ratio()){
                     Rate rate=new Rate(at,target,expr);currentRates.put(target,rate);
                     if(expr.scaled(100)||expr.scaled(1))save(rates,target,rate);
-                    // A halfway tie can shift even with doubles. Changing precision alone is no guarantee.
-                    if(expr.scaled(1)&&rate.numerator.equals(sums.get(rate.base)))save(normalized,target,rate);
                     String raw=direct.get(target);
                     if(raw!=null&&expr.scaled(1)&&!raw.equals(rate.numerator)&&!cond.contains("|")){
                         Matcher missing=REPLACE_MISSING.matcher(cond);
@@ -477,7 +501,7 @@ final class Project {
                 group.values.put(t.code,result);
             }
         }
-        private void collapse(String s,int pos){
+        private void collapse(String s,int pos,boolean unconditional){
             Matcher w=WEIGHT.matcher(s);if(!w.find())return;
             String weight=w.group(1).strip();
             Matcher mac=MACRO.matcher(weight);
@@ -485,7 +509,7 @@ final class Project {
             At at=loc(pos+w.start(1));
             Matcher by=BY.matcher(s);
             Collapse c=new Collapse(at,weight,by.find()?by.group(1).strip():"",s.substring(0,w.start()));
-            if(MEDIAN.matcher(s).find())medians.add(new Median(at,weight));
+            if(unconditional&&MEDIAN.matcher(s).find())data.median(at,weight);
             Matcher sum=SUM.matcher(s);
             while(sum.find())for(String name:sum.group(1).strip().split("\\s+")){
                 String prefix=name.replaceFirst("[*?].*$","");
@@ -508,10 +532,11 @@ final class Project {
                 String code=entry.getKey(),match=sibling.get(entry.getValue().meaning());
                 if(match==null||g.seen.containsKey(code)||entry.getValue().count<=0||!code.matches("[0-9]+"))continue;
                 At at=g.seen.get(match);
-                warn(at,"CODEGAP","A recorded category is missing from the mapping",
+                if(siblings.size()>=MAX_ALERTS){limited=true;return;}
+                siblings.put(g.at,new Alert(at,"CODEGAP","A recorded category is missing from the mapping",
                     g.field+" = "+code+" (“"+entry.getValue().label+"”, "+entry.getValue().count+" observed in "+definition.origin+
                     ") shares its label with "+match+". Only "+match+" maps to "+g.target+" = "+g.values.get(match)+
-                    ". Check whether these categories belong together."+(g.repeated.isEmpty()?"":" The mapping also repeats "+g.repeated.keySet().iterator().next()+"."));
+                    ". Check whether these categories belong together."+(g.repeated.isEmpty()?"":" The mapping also repeats "+g.repeated.keySet().iterator().next()+".")));
                 return;
             }
         }
@@ -649,17 +674,9 @@ final class Project {
         output.active();
         for(Blend b:blends)denominator(b);
         meanings();flags();products();responses();
-        median: for(Median m:medians){
-            for(Rate def:normalized.getOrDefault(m.weight,List.of())){
-                if(!budget())break median;
-                if(!def.activeAt(m.at)||!before(def.at,m.at))continue;
-                warn(m.at,"MEDWEIGHT","Rounded normalized weights can move the median",
-                    def.at.ref()+" divides "+def.numerator+" by its total "+def.base+" to create "+m.weight+
-                    ". Rounding can move an exact halfway tie even with double precision. Compare the median using "+def.numerator+
-                    " on the same sample when the rescaling factor is constant within each group.");
-                break;
-            }
-        }
+        if(!data.finish(output))limited=true;
+        if(!limited)imports.finish(this,output);
+        for(Alert a:siblings.values())warn(a.at,a.rule,a.title,a.why);
         List<Alert> ordered=new ArrayList<>(issues.values());
         ordered.sort(Comparator.comparing((Alert a)->a.at.file).thenComparingInt(a->a.at.line).thenComparing(a->a.rule));
         for(Alert a:ordered)output.extra(a.at.file,a.at.line,a.at.column,Finding.Level.WARNING,a.rule,a.title,a.why);

@@ -13,7 +13,7 @@ final class Predict {
     private static Pattern rx(String s){return Pattern.compile(s,Pattern.CASE_INSENSITIVE);}
     static final Pattern REFUSE=rx("(?:^|[\\s:])(?:!|(?:shell|winexec|xshell|erase|rm|rmdir|exit|clear|discard|doai|save|python|mata|java|run|do|include|net|ssc|copy|file|program|ado|export|global)\\b)");
     static final Pattern LOAD=rx("^(?:use|sysuse|webuse|import\\s+(?:excel|delimited)|odbc\\s+load)\\s+");
-    static final Pattern EACH=rx("^foreach\\s+(\\w+)\\s+of\\s+varlist\\b.*\\{$");
+    static final Pattern EACH=rx("^foreach\\s+(\\w+)\\s+of\\s+var(?:l(?:i(?:s(?:t)?)?)?)?\\b.*\\{$");
     static final Pattern VAR=rx("^(?:g(?:en(?:erate)?)?|egen|replace|tab(?:ulate)?|su(?:m(?:marize)?)?|reg(?:ress)?|isid|label\\s+variable)\\s+(?:(?:str(?:L|\\d+)|double|long|int|byte|float)\\s+)?([A-Za-z_]\\w*)\\b");
     static final Pattern SHORT=rx("^[a-z_]\\w*$"),TAIL=rx("\\s+([a-z_]\\w*)$"),OPT=rx("(?:^|\\s)([a-z_]\\w*)$");
     static final Pattern BOOL=rx("[<>]|[=!~]=|^(?:inlist|inrange|missing)\\s*\\(|^\"");

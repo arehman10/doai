@@ -11,13 +11,15 @@ import static java.util.concurrent.TimeUnit.*;
 
 /** One warm worker per Stata session. Command input is a private pipe from the Java plugin. */
 public final class Main {
-    static final String VERSION="1.1.1";
+    static final String VERSION="1.2.0";
     static final ExecutorService IO=Background.IO;
     static final class Request {
         final String action,provider,version;
         final boolean portable;
+        boolean published;
         final Path file,reply,output,control,manifest,dataRoot,dictionary;
         final boolean quick,replace,current;
+        final Path cwd;
         final Set<String> ignore;
         static Path resolve(Path cwd,String s){return s.isEmpty()?null:cwd.resolve(s).toAbsolutePath().normalize();}
         final String problem;
@@ -27,34 +29,46 @@ public final class Main {
             current=protocol.equals("doai/3");
             if(!current&&!protocol.equals("doai/2")&&!protocol.equals("doai/1"))throw new IOException("Unexpected DoAI bridge version.");
             action=in.readUTF();provider=in.readUTF();portable=!in.readUTF().isEmpty();
-            String input=in.readUTF();reply=Path.of(in.readUTF()).toAbsolutePath().normalize();
-            Path cwd=Path.of(in.readUTF());version=in.readUTF();
-            file=input.isEmpty()?null:cwd.resolve(input).toAbsolutePath().normalize();
-            for(int i=0;i<5;i++){
-                String s=in.readUTF();
-                roots.add(s.isEmpty()?Path.of(".doai-unused"):Path.of(s).toAbsolutePath().normalize());
-            }
+            // Read the complete request before interpreting any path. A bad filename must
+            // leave the next request aligned and an open editor's unsaved draft alive.
+            String input=in.readUTF(),report=in.readUTF(),directory=in.readUTF();version=in.readUTF();
+            String[] folders=new String[5];
+            for(int i=0;i<folders.length;i++)folders[i]=in.readUTF();
             String rules=current?in.readUTF():"";
-            if(action.equals("scan")){
-                String save=in.readUTF();output=save.isEmpty()?null:cwd.resolve(save).toAbsolutePath().normalize();
-                control=Path.of(in.readUTF()).toAbsolutePath().normalize();
-                if(!protocol.equals("doai/1")){
-                    manifest=resolve(cwd,in.readUTF());dataRoot=resolve(cwd,in.readUTF());
-                    dictionary=resolve(cwd,in.readUTF());quick=!in.readUTF().isEmpty();
-                }else{manifest=dataRoot=dictionary=null;quick=false;}
-                replace=current&&!in.readUTF().isEmpty();
-            }else{output=control=manifest=dataRoot=dictionary=null;quick=replace=false;}
-            // Read the whole request before rejecting a code, so the next request starts in the right place.
-            Set<String> codes=Set.of();String wrong="";
-            try{codes=Rules.parse(rules);}catch(IllegalArgumentException e){wrong=e.getMessage();}
+            boolean scan=action.equals("scan"),metadata=scan&&!protocol.equals("doai/1");
+            String save=scan?in.readUTF():"",stop=scan?in.readUTF():"";
+            String list=metadata?in.readUTF():"",data=metadata?in.readUTF():"",book=metadata?in.readUTF():"";
+            quick=metadata&&!in.readUTF().isEmpty();
+            replace=scan&&current&&!in.readUTF().isEmpty();
+            Set<String> codes=Set.of();String wrong="",field="temporary reply";
+            Path response=null,base=null,source=null,csv=null,signal=null,checksums=null,root=null,dict=null;
+            try{
+                response=Path.of(report).toAbsolutePath().normalize();
+                field="working directory";base=Path.of(directory);
+                field="using";source=resolve(base,input);
+                field="Stata command folder";
+                for(String s:folders)roots.add(s.isEmpty()?Path.of(".doai-unused"):Path.of(s).toAbsolutePath().normalize());
+                if(scan){
+                    field="saving()";csv=resolve(base,save);
+                    field="temporary control";signal=Path.of(stop).toAbsolutePath().normalize();
+                    field="manifest()";checksums=resolve(base,list);
+                    field="root()";root=resolve(base,data);
+                    field="dictionary()";dict=resolve(base,book);
+                }
+                codes=Rules.parse(rules);
+            }catch(InvalidPathException e){wrong="Invalid path for "+field+". Check the folder and filename.";}
+            catch(IllegalArgumentException e){wrong=e.getMessage();}
+            reply=response;cwd=base;file=source;output=csv;control=signal;manifest=checksums;dataRoot=root;dictionary=dict;
             ignore=codes;problem=wrong;
         }
         void report(String header,String message)throws IOException{
+            if(reply==null)throw new IOException("Invalid temporary reply path.");
             if(Files.exists(reply,LinkOption.NOFOLLOW_LINKS))throw new IOException("The response path is already in use.");
             Path tmp=Files.createTempFile(reply.getParent(),".doai-",".part");
             try{
                 Files.writeString(tmp,header+"\n"+message.stripTrailing()+"\n",StandardCharsets.UTF_8);
                 Files.move(tmp,reply,StandardCopyOption.ATOMIC_MOVE);
+                published=true;
             }finally{Files.deleteIfExists(tmp);}
         }
         /** The command file and this package can be from different releases until Stata restarts. */
@@ -62,6 +76,10 @@ public final class Main {
         void reply(boolean ok,boolean running,String message)throws IOException{
             report((ok?"0":"1")+" 0 0 0 0 "+(running?"1":"0")+" 0 0"+extra(0),message);
         }
+        /** A short title alone can lose the condition under which an edit is appropriate. */
+        private static final Set<String> CONTEXT=Set.of("REPEAT","STORAGE","MISS","CHAIN","OVERWRITE","FALLBACK",
+            "IMPORTTYPE","REGEXCAP","PRESERVE","ORDER","VCE","DATEUNIT","SEED","OVERLAP","SCALE","CODEORDER",
+            "DELIM","LANG","LIMIT","UNKNOWN","IGNORE","BARE");
         void result(Document d,List<Finding> findings,int ignored,boolean running,long elapsed)throws IOException{
             int errors=0,warnings=0;
             for(Finding f:findings){if(f.level==Finding.Level.ERROR)errors++;if(f.level==Finding.Level.WARNING)warnings++;}
@@ -73,7 +91,21 @@ public final class Main {
             for(int i=0;i<Math.min(150,findings.size());i++){
                 Finding f=findings.get(i);
                 s.append("Line ").append(f.line).append("  ").append(f.level.label()).append(" ").append(f.code).append("  ").append(f.title).append('\n');
+                if(f.code.equals("EQ")&&f.detail.startsWith(Checks.UPDATE_CAUTION)){
+                    s.append("    ").append(Checks.UPDATE_CAUTION).append('\n');
+                }else if(CONTEXT.contains(f.code)){
+                    // Never print a copyable fragment when the qualification would be cut off.
+                    if(f.detail.isBlank()||f.detail.length()>1000){
+                        s.append("    Review this finding in Checks before editing.\n");
+                        continue;
+                    }
+                    s.append("    ").append(f.detail.replace('\r',' ').replace('\n',' ')).append('\n');
+                }
                 if(!f.fix.isEmpty()&&f.fix.length()<=220)s.append("    Suggestion   ").append(f.fix).append('\n');
+                else if(f.code.equals("SSC")||f.code.equals("BUNDLED")){
+                    String lookup=Checks.lookup(d.text.substring(f.start,f.end));
+                    if(f.detail.endsWith(lookup))s.append("   ").append(lookup).append('\n');
+                }
             }
             if(findings.size()>150)s.append("Showing the first 150 findings. Open the Checks tab for the full list.");
             int first=findings.isEmpty()?0:findings.get(0).line;
@@ -131,6 +163,8 @@ public final class Main {
     final Map<String,Panel> panels=new ConcurrentHashMap<>();
     final Checks.Engine checks=new Checks.Engine();
     volatile Windows windows;
+    /** Stata's working folder at the last doai command. */
+    volatile Path home;
     private boolean tried;
     Main(long host){this.host=host;}
     static boolean nativePlatform(){return Background.nativePlatform();}
@@ -142,7 +176,9 @@ public final class Main {
         return windows;
     }
     static String message(Throwable e){
-        if(e instanceof CompletionException&&e.getCause()!=null)e=e.getCause();
+        // Both UI tasks and asynchronous scans can wrap a user-facing error.
+        for(int depth=0;depth<8&&(e instanceof CompletionException||e instanceof ExecutionException)&&e.getCause()!=null;depth++)
+            e=e.getCause();
         if((e instanceof Windows.Unavailable||e instanceof IOException||e instanceof IllegalArgumentException)&&e.getMessage()!=null)
             return e.getMessage().replace('\n',' ').replace('\r',' ');
         return "DoAI could not complete the request. Try doai status or doai check using a saved do-file.";
@@ -152,8 +188,15 @@ public final class Main {
         FutureTask<T> task=new FutureTask<>(action);SwingUtilities.invokeLater(task);
         try{return task.get(5,SECONDS);}catch(TimeoutException e){task.cancel(false);throw new IOException("The panel is busy. Finish any open dialog and try again.");}
     }
+    /** On a busy computer the editor answers late. Ask again for a while before the command gives up. */
+    static <T> T patient(Callable<T> action,long millis)throws Exception{
+        long end=System.nanoTime()+MILLISECONDS.toNanos(millis);
+        while(true)try{return action.call();}
+        catch(Windows.Unavailable e){if(!Document.BUSY.equals(e.getMessage())||System.nanoTime()>end)throw e;Thread.sleep(40);}
+    }
     void command(Request r)throws Exception{
         if(!r.problem.isEmpty())throw new IllegalArgumentException(r.problem);
+        if(r.cwd.isAbsolute())home=r.cwd.normalize();
         boolean portable=r.portable||!nativePlatform();
         if(r.action.equals("stop")){
             boolean kept=false;
@@ -194,15 +237,15 @@ public final class Main {
             else if(portable){
                 if(existing==null)throw new IOException("Open a draft with doai, portable or specify a saved file with using.");
                 d=onUI(existing::snapshot);
-            }else d=windows.read(true);
+            }else d=patient(()->windows.read(true),2000);
             Library db=index.get();
-            long t=System.nanoTime();
+            long t=System.nanoTime();checks.home=home;
             List<Finding> rows=checks.check(db,d,r.ignore);
             long elapsed=System.nanoTime()-t;
             if(r.action.equals("check"))r.result(d,rows,checks.ignored,running,elapsed);
             else{
                 int n=Finding.nextLine(rows,d.line(d.start),r.action.equals("previous"));
-                boolean ok=n==0||(portable?onUI(()->existing.jump(d,n)):windows.go(d,n));
+                boolean ok=n==0||(portable?onUI(()->existing.jump(d,n)):patient(()->windows.go(d,n),2000));
                 r.reply(ok,running,n==0?"No local findings.":ok?"DoAI   Line "+n+"   "+rows.stream().filter(f->f.line==n).findFirst().get().title:"The document changed. Try again.");
             }
             return;
@@ -234,11 +277,11 @@ public final class Main {
             while(true){
                 Request r;
                 try{r=new Request(input);}catch(EOFException end){break;}
-                try{command(r);}catch(Exception|LinkageError|StackOverflowError e){
-                    try{r.reply(false,!panels.isEmpty(),message(e));}catch(IOException ignored){}
+                try{command(r);}catch(Exception|LinkageError|StackOverflowError|OutOfMemoryError e){
+                    try{r.reply(false,!panels.isEmpty(),message(e));}catch(IOException|RuntimeException ignored){}
                 }
-                // Tell the bridge that the reply is complete. An older bridge never reads this.
-                if(r.current){System.out.write(1);System.out.flush();}
+                // A published error report also counts as a reply. Older bridges skip either byte.
+                if(r.current){System.out.write(r.published?1:2);System.out.flush();}
             }
         }finally{ended=true;finish();}
     }

@@ -74,6 +74,16 @@ final class Document {
     boolean selected(){return simple&&start!=end;}
     boolean caret(){return editable&&simple&&start==end&&(end==text.length()||"\r\n".indexOf(text.charAt(end))>=0);}
     boolean same(Document d){return d!=null && id.equals(d.id) && text.equals(d.text);}
+    /** The lines of this version that a newer one replaced, as {first, last}. Lines below them have
+     * moved when the number of lines differs, so they count as well. Null when nothing changed. */
+    int[] replaced(Document newer){
+        String a=text,b=newer.text;int p=0,most=Math.min(a.length(),b.length());
+        while(p<most&&a.charAt(p)==b.charAt(p))p++;
+        if(p==a.length()&&p==b.length())return null;
+        if(count()!=newer.count())return new int[]{line(p),count()};
+        int z=0;while(z<most-p&&a.charAt(a.length()-1-z)==b.charAt(b.length()-1-z))z++;
+        return new int[]{line(p),line(a.length()-z)};
+    }
     boolean sameCursor(Document d){return same(d) && simple&&d.simple && start==d.start && end==d.end;}
     String prefix(){
         if(!simple)return "";

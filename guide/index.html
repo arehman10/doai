@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DoAI for Stata · A working guide</title>
+<style>
+:root{--teal:#00695f;--line:#d5e1e2;--soft:#e9f5f3;--ink:#102f43;--muted:#4e6774;background:#f5f8f8;color:var(--ink);font:16px/1.6 "Segoe UI",system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0}a{color:var(--teal);text-underline-offset:3px}header{background:white;border-bottom:1px solid var(--line)}.wrap{width:min(1130px,93%);margin:auto}.head,nav,.tools,.tabs,.buttons{display:flex;align-items:center;gap:15px;flex-wrap:wrap}.head,.tools{justify-content:space-between}.head{padding:14px 0}.mark{display:inline-block;background:var(--teal);color:white;font:bold 18px Consolas,monospace;padding:7px;border-radius:5px;margin-right:6px}.title{font-size:21px;font-weight:700;letter-spacing:-.6px}nav a{font-size:14px;text-decoration:none;font-weight:600}nav a:hover{text-decoration:underline}
+.intro{padding:40px 0 18px}.tag{letter-spacing:1.4px;text-transform:uppercase;font-size:12px;font-weight:700;color:var(--teal)}h1,h2,h3{line-height:1.2;margin:0 0 12px}h1{font-size:clamp(30px,4.2vw,49px);letter-spacing:-1.55px;margin-top:8px}h2{font-size:clamp(21px,2.5vw,28px);letter-spacing:-.5px}h3{font-size:18px}p{margin:0 0 11px}p:last-child{margin:0}.intro p{max-width:820px;color:#365565;font-size:18px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}section,article{background:white;border:1px solid var(--line);border-radius:12px;padding:24px;margin-bottom:16px;min-width:0}section{scroll-margin-top:12px}code,pre{font:14px/1.55 Consolas,"Courier New",monospace;overflow-wrap:anywhere}p code,td code,li code{padding:1px 4px;background:#edf4f4;border-radius:4px;color:#044b48}pre{margin:9px 0 12px;white-space:pre-wrap;padding:14px;border-radius:6px;background:#123449;color:#f3fcfa}
+button{font:600 14px "Segoe UI",system-ui,sans-serif;cursor:pointer;color:var(--teal);border:1px solid #b4d0cf;background:#f8fffe;min-height:37px;padding:8px 13px;border-radius:6px}button[aria-pressed=true],button:hover{color:white;background:var(--teal);border-color:var(--teal)}button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #df9b32;outline-offset:2px}
+.note,figcaption,footer{font-size:14px;color:var(--muted)}.note{margin-top:9px}summary{cursor:pointer;color:var(--teal);font-weight:600}details{margin-top:12px}details p{padding-top:6px}.tabs{gap:8px;margin:14px 0}.tools{gap:10px}.tools h2{margin:0}figure{margin:0}figure div{padding:10px;border-radius:8px;background:#e9eff1;border:1px solid var(--line);text-align:center}img{max-width:100%;display:block;margin:auto;height:auto;box-shadow:0 1px 5px #17393f20}figcaption{padding:9px 0 0}ol{padding-left:20px;margin:0}li+li{margin-top:7px}.good,.bad{border-radius:4px;font-size:13px;padding:3px 7px;display:inline-block;margin:10px 0 3px;font-weight:650}.good{color:var(--teal);background:#e4f4ef}.bad{color:#9b3124;background:#ffedeb}table{border-collapse:collapse;font-size:15px;width:100%}td,th{vertical-align:top;text-align:left;padding:10px;border-bottom:1px solid var(--line)}th{font-size:13px;color:var(--muted);background:#eef4f4}td:first-child{width:40%}tr:last-child td{border:0}footer{padding:8px 0 38px}.history{padding-left:15px;border-left:3px solid #52988d;margin:18px 0}.history b{display:block}.buttons{margin-top:13px;font-size:14px}.buttons a{font-weight:600}
+@media(max-width:800px){.grid{grid-template-columns:1fr;gap:0}section,article{padding:17px}nav{gap:11px}.intro{padding:25px 0 10px}.intro p{font-size:16px}.head{gap:9px}.wrap{width:94%}td,th{padding:6px}td code{font-size:12px}.buttons{gap:10px}figure div{padding:3px}.tools{align-items:start}.tabs{gap:5px}button{padding:6px 9px}pre{font-size:13px}}
+</style></head>
+<body><header><div class="head wrap"><div class="title"><span class="mark">&gt;_</span> DoAI for Stata</div>
+<nav><a href="#install">Install</a><a href="#example">Practice</a><a href="#command-names">Command names</a><a href="#scan">Check a folder</a><a href="#agent">Coding agent</a><a href="#history">History</a><a href="doai-help.pdf">Full help</a></nav></div></header>
+<main class="wrap">
+<div class="intro"><div class="tag">Version 1.2.0</div><h1>Catch mistakes while you write Stata code</h1>
+<p>Read warnings next to the line, preview the next command or check a folder of scripts in one pass. The local tools need only Stata and its bundled Java runtime.</p></div>
+<section id="install"><div class="tools"><h2>Start in the Command window</h2><button data-copy="installText">Copy install command</button></div>
+<pre id="installText">net install doai, from("`c(pwd)'")</pre>
+<p>Extract the net package. In a clean session with a disposable PLUS folder, change to the folder containing <code>stata.toc</code> and <code>doai.pkg</code>. Check <code>sysdir</code> and <code>net query</code> before installing. Keep your usual installation separate. Run <code>doai demo</code> or open <code>h doai</code>.</p>
+<p>Use <code>which doai</code> to confirm the active path. Compare any supplied SHA-256 digests to verify the build. Local checks work offline.</p>
+<details><summary>Offline installation and requirements</summary><p>Extract the ZIP. Replace the example path with the extracted folder containing <code>stata.toc</code> and <code>doai.pkg</code>.</p><pre>net install doai, from("C:/Downloads/DoAI-net")</pre><p>Use Stata 17+ and Java 11+. Native docking requires a supported 64-bit Windows editor and Java 21+. The Windows tests used English StataNow/MP 19.5. The separate editor was tested on Windows. Native testing on macOS and Linux remains open.</p></details>
+</section>
+<section id="example"><div class="tools"><h2>See the editor and panel</h2><a href="../files/doai_practice.do">Open the practice do-file</a></div>
+<div class="tabs" aria-label="Example views">
+<button data-view="draft" aria-pressed="true">Practice</button><button data-view="right">Right panel</button><button data-view="bottom">Bottom panel</button><button data-view="codex">Codex reply</button><button data-view="claude">Claude reply</button>
+</div>
+<figure><div><img id="exampleShot" src="screens/editor-draft.png" alt="Portable DoAI editor with a missing-value warning on line 8, a correction on line 10 and a next-line suggestion"></div>
+<figcaption id="caption">This earlier practice draft shows a proposed zero flag for unknown prices. The current walkthrough below leaves the flag missing for those rows. The green line is a prediction until you choose Insert.</figcaption></figure></section>
+<div class="grid"><article><h2>Fix the two practice lines</h2><ol>
+<li>Open <code>doai demo</code>. The two practice lines are in a program the tutorial never calls. No data is needed to see its two findings.</li>
+<li>Select line 10. Change the condition to <code>count if expensive == 1</code>.</li>
+<li>Line 8 deserves a decision. Stata treats numeric missing as larger than every finite price. To preserve the unknown flag, use the first line below.</li></ol>
+<pre>gen byte expensive = price &gt;= 10000 if !missing(price)
+count if expensive == 1</pre>
+<p>A bare <code>count if expensive</code> also counts missing flags. Choosing zero instead keeps those rows in the denominator of a mean. On a blank line, choose <b>Insert</b> to accept a prediction and Undo to revert it.</p></article>
+<article><h2>Why a loop returns r(198)</h2><span class="bad">Two independent errors</span>
+<pre>forval x = 1 2 3{
+    di as tex "y = &#96;x'"
+}</pre>
+<span class="good">A range and the full display style</span>
+<pre>forvalues x = 1/3 {
+    display as text "y = &#96;x'"
+}</pre><p><code>forval</code> is a valid abbreviation. The values need a range such as <code>1/3</code>. For an explicit list, try <code>foreach x in 1 4 8 {</code>. Use <code>as text</code> or <code>as txt</code> in the body.</p></article></div>
+<section id="calculation"><h2>Did a measured value become missing?</h2>
+<p>Stata stores only integers from −127 to 100 in a <code>byte</code>. A change of 125% can be calculated and still be stored as missing. Excluding it with <code>!missing()</code> drops a measured change. Widening the variable afterward cannot recover that value.</p>
+<p>For positive bases and an unrounded percentage, recompute from the original inputs in a fresh variable. Then decide how to treat genuine unknowns. Here the flag stays missing if the change cannot be measured.</p>
+<pre>generate double pct = 100 * delta / base if base &gt; 0 &amp; !missing(base, delta)
+generate byte high = pct &gt;= 50 if !missing(pct)
+count if high == 1</pre>
+<p>Check the measured IDs, numerator and denominator. With a positive base, compare the result against the test <code>delta &gt;= base / 2</code> on the same measured inputs. Check the scale of any fallback separately.</p></section>
+<section id="command-names"><div class="tools"><h2>Did I type that command twice?</h2><button data-copy="commandText">Copy test lines</button></div>
+<p>Paste these lines into a blank do-file and look at <b>Checks</b>. Leave the code in the editor. The lines contain deliberate mistakes.</p>
+<pre id="commandText">br br
+gen gen x = 1
+summ summ price
+reg reg price mpg
+sumarize price
+zzqnofind price</pre>
+<p><b>Red</b> marks the extra <code>gen</code>. Remove it to get <code>gen x = 1</code>. <b>Amber</b> means the second word might be a variable. Type <code>gen br = 1</code> above <code>br br</code> and watch that warning disappear. Similarly, <code>gen gen = 1</code> is valid.</p>
+<p>Keep the second word if it names or abbreviates an intended variable. If the field is absent, confirm its current name after any renames. In <code>reg reg price mpg</code>, deleting the second word can make <code>price</code> the outcome. If <code>reg</code> is the full outcome name, write <code>regress reg price mpg</code>. Confirm the fitted terms and <code>e(depvar)</code>.</p>
+<p>Use <code>summarize price</code> only if the second <code>summ</code> is an extra command word and price alone is intended. Deleting the only selected field can leave <code>r(mean)</code> for a different column. In a small panel, scroll through the explanation before using <b>Copy</b>.</p>
+<p>For a helper, try <code>program list zzqnofind</code> to check memory and <code>which zzqnofind</code> for a file or built-in command. A program definition stores its body. The helper must be available when the call runs.</p>
+<p class="note">The editor briefly waits for you to finish the word at the cursor. Type <code>doai check</code> for the full report now. For the walkthrough, type <code>h doai##commands</code>.</p></section>
+<section id="tutorial"><h2>Follow twelve car listings</h2>
+<p>Run the whole practice file. Stata drops the practice program without running it. The worked examples use <code>preserve</code> before clearing memory and <code>restore</code> after section 8.</p>
+<pre>doai demo, saving("cars.do")
+do "cars.do"</pre>
+<p>Two prices are missing. Six of the ten priced cars meet the 10,000 cutoff. Try 13,000 in a copy and expect three of ten. Compare dealers, change a discount and check which observations contribute to the weighted mean. All ten sections use made-up values.</p></section>
+<section id="scan"><div class="tools"><h2>Check a reproducibility package</h2><button data-copy="scanText">Copy folder example</button></div>
+<p>Start in the project folder and substitute your own subfolder. DoAI checks saved UTF-8 do-files and ado-files recursively. It does not execute the scripts or open a dataset.</p>
+<pre id="scanText">doai scan using "dofiles", saving("checks.csv")
+return list</pre><p>Review <code>r(files)</code>, <code>r(skipped)</code> and the issue counts. The CSV gives the file, line, column, severity, rule and explanation for each finding. Use <code>saving("checks.csv", replace)</code> to overwrite the file on the next run. Reports can show private paths and variable names. They may quote values typed in <code>input</code> rows. Keep reports private when working with sensitive projects.</p>
+<details open><summary>Choose how much to check</summary>
+<p>The default scan connects related calculations across files. A later median can use weights normalized in another script. With an exact halfway tie, rounding can change the result. Check the original weights on the same sample. A new dataset can reuse the same name for a different weight. Add <code>quick</code> to skip the additional project analysis.</p>
+<pre>doai scan using "dofiles", quick
+doai scan using "dofiles", dictionary("units.csv")
+doai scan using "dofiles", manifest("checksums.csv") root(".")</pre>
+<p>Use your own filenames. A local dictionary can show when a fraction is mixed with a percentage. A trusted manifest lists relative paths and SHA-256 digests. DoAI compares file bytes locally. <code>r(mismatches)</code> counts changed files among those read. <code>r(absent)</code> and <code>r(unverified)</code> stay separate. Examples 14–16 in <code>h doai##scan</code> explain each option.</p></details>
+<details><summary>Read the report and check coverage</summary>
+<p>Give the CSV a fresh path separate from the dictionary, manifest and listed files. A <code>SKIP</code> row identifies a file left out. The full scan compares related scripts. With <code>quick</code>, file checks can still consult nearby scripts for command definitions. Verify the run order, weights, category labels, observed frequencies and samples.</p>
+<p>Each script can be up to 4 MiB. For a statement longer than 80,000 UTF-16 code units after masking and trimming, DoAI reports <code>LIMIT</code>, skips the statement and continues with the next one. A trailing quoted string counts as one marker. Masked positions in quotes or comments followed by more code count toward the limit.</p>
+<p>Command checks skip input rows and code in other languages. Some checks can use the row values. Checking can resume after a known number of preallocated observations. Do not add an extra <code>end</code> after the last such row. If the boundary is unclear, check later commands separately.</p></details></section>
+<section id="agent"><h2>Ask the coding agent</h2>
+<ol><li>For a focused review, select the lines you want to share. With no selection the agent can include the whole document.</li>
+<li>Run <code>doai agent, provider(codex)</code> or <code>doai agent, provider(claude)</code>. Pick a model if you want to override the client default. Ask a question such as “Why does this range fail?”</li>
+<li>Select <b>Preview</b> and read the outgoing prompt. Remove private information. Choose <b>Send</b> only when the contents are safe to share. Suggested code is never run automatically.</li>
+<li>In <b>Conversation</b>, compare each highlighted Stata block with the original line. Choose <b>Copy</b> on the block you want. To read a longer example, open <b>Suggested code</b>.</li></ol>
+<p class="note">The agent uses a signed-in local Codex or Claude Code client. A desktop chat app alone may lack that client. Subscription limits and the provider’s data policies apply. Local predictions and checks do not need either account. Automatic whole-tab review requires a separate confirmation on Windows and stops after ten requests. See <code>h doai##privacy</code>.</p>
+<p class="note">The client tools have no per-request API storage switch. DoAI keeps encrypted local request and reply records. Type <code>doai history</code> to review them and <code>doai status</code> to find the folder. Guard the key and history files.</p></section>
+<section id="commands"><h2>Everyday commands</h2><table><thead><tr><th>In the Command window</th><th>Result</th></tr></thead><tbody>
+<tr><td><code>doai</code></td><td>Follow the active native editor where supported. Other platforms use the separate editor.</td></tr>
+<tr><td><code>doai menu</code></td><td>Add shortcuts to Stata’s User menu for the current interactive session.</td></tr>
+<tr><td><code>doai side</code> &nbsp; <code>doai bottom</code></td><td>Reserve space in the native Windows editor beside or below the code.</td></tr>
+<tr><td><code>doai float</code> &nbsp; <code>doai dock</code></td><td>Detach the panel or reattach it in a position that fits.</td></tr>
+<tr><td><code>doai next</code> &nbsp; <code>doai previous</code></td><td>Jump to a flagged line. Only the active draft changes position.</td></tr>
+<tr><td><code>doai check using "main.do"</code></td><td>Check a saved file. Omit the filename and <code>using</code> for the active editor.</td></tr>
+<tr><td><code>doai, portable</code></td><td>Open the separate editor. Use <code>doai check, portable</code> for its draft.</td></tr>
+<tr><td><code>doai library</code> &nbsp; <code>doai refresh</code></td><td>Search commands or refresh the index. The panel rechecks installed help about every five minutes. The public catalogue checks Zenodo when its local cache is stale, without sending your source. Custom commands can still be missing.</td></tr>
+<tr><td><code>doai stop</code></td><td>Close panels. DoAI preserves an unsaved draft until you save or close it.</td></tr></tbody></table></section>
+<section id="history"><h2>Version history</h2>
+<div class="history"><b>31 December 2026 · 1.2.0</b>Checks follow more missing codes, stored calculations and project helpers. Results includes conditions for sensitive edits. Review the selected variables and observations after every change.</div>
+<div class="history"><b>25 December 2026 · 1.2.0</b>DoAI was tested on two published replication packages, and this version fixes what the tests showed. A command that another do-file of the project defines is no longer called unknown. A missing-value warning follows more of the code around it, including loops, conditional blocks, several variables that are missing together and a later line that repairs the value. New checks mark code that runs and may not do what it seems to, such as a <code>bysort</code> without a fixed order, a <code>replace x = x</code>, equal <code>if</code> and <code>else</code> blocks, a value label stored as a description and a condition that is never true. Labels follow an edit sooner and no longer stay on a newly opened do-file. AI replies know which commands the project defines, and their notes wait behind a button. See <code>h doai##silent</code>.</div>
+<div class="history"><b>25 December 2026 · 1.1.0</b>Choose how much effort the coding agent spends, from low to extra high. DoAI waits longer for a reply at a higher effort. See <code>h doai##effort</code>.</div>
+<div class="history"><b>24 December 2026 · 1.0.0</b>A comparison with a missing value is no longer flagged when an earlier line already rules missing values out, and it is flagged again when a later line can bring them back. Write <code>// doai: ignore MISS</code> beside a line you have checked. Each finding shows its rule code. <code>saving()</code> accepts <code>replace</code>, and <code>doai demo, saving()</code> writes the practice file. Many valid forms are no longer reported as errors. Repeat checks and folder scans are faster.</div>
+<div class="history"><b>15 December 2026 · 1.0.0 beta 7</b>The editor and saved-file checks flag likely repeated commands and underline each unrecognized command, including short names. A second word that may be a variable gets a warning. See the <a href="#command-names">examples</a>.</div>
+<div class="history"><b>15 December 2026 · 1.0.0 beta 6</b>The native and portable tutorials protect the current dataset with <code>preserve</code> and <code>restore</code>. Agent replies now separate explanations from selectable, syntax-colored Stata code. Copy a block without its heading or the surrounding prose.</div>
+<div class="history"><b>15 December 2026 · 1.0.0 beta 5</b>As you type, DoAI leaves space after the cursor before it chooses a long or short label. When the line is too full for a label, the underline and the explanation in Checks remain.</div>
+<div class="history"><b>15 December 2026 · 1.0.0 beta 4</b>Checks now shows the result of a clean scan when you open a file or resume checking. The panel gives a single warning more room for its explanation. Inline labels leave space for typing when the line has room.</div>
+<div class="history"><b>15 December 2026 · 1.0.0 beta 3</b>The editor recognizes frame blocks and flags two ordering mistakes with constructed keys and response codes. Folder checks connect related scripts. Optional local dictionaries and SHA-256 manifests supply evidence the source cannot show. The practice file now includes ten sections, and help has sixteen examples.</div>
+<div class="history"><b>15 December 2026 · 1.0.0 beta 2</b>The floating panel waits for the first editor position and opens beside the code when space allows. The dock stays hidden while Stata is minimized or a new tab is being sized. The installation examples explain how to avoid duplicate package entries.</div>
+<div class="history"><b>15 December 2026 · 1.0.0 beta 1</b>The Java and Mata edition adds a folder scan, local predictors, signed-in coding clients and expanded reproducibility checks. The native Windows adapter uses a reserved editor area. When Windows display scaling differs across apps, an owned surface follows the editor. The floating option remains available. The installer leaves Stata’s executable and startup profile unchanged.</div>
+<div class="history"><b>14 December 2026 · Earlier beta</b>The project began with a floating panel. Later work added native docking, inline warnings, persistent labels, a portable editor and installation through Stata’s net command. The Java edition supersedes the earlier Python package.</div>
+<div class="buttons"><a href="doai-help.pdf">Stata help PDF</a><a href="../README.md">Source guide</a><a href="https://github.com/arehman10/doai/commits/main">Release source</a><a href="https://zenodo.org/records/22809256">Public command index</a></div></section>
+<footer>DoAI for Stata &nbsp;·&nbsp; Attique Ur Rehman &nbsp;·&nbsp; <a href="mailto:attique@worldbank.org">attique@worldbank.org</a></footer>
+</main>
+<script>
+const shot=document.getElementById("exampleShot"),caption=document.getElementById("caption");
+const views={
+ draft:["editor-draft",caption.textContent],
+ right:["native-right","The right-hand panel in the Windows editor. Choose a finding to read its explanation. Go to line moves the cursor."],
+ bottom:["native-bottom","The bottom layout uses the full width of the editor. Use Move or doai float to detach it."],
+ codex:["agent-codex-toy","Saved Codex review of a nested regression loop. Its line 11 suggestion uses the same cars for both models. Codex did not report its default model."],
+ claude:["agent-claude-toy","Saved Claude Code review of the same loop. The suggested code excludes missing repair ratings, and the note flags how the model treats that rating. The client reported claude-fable-5-2."]};
+for(const b of document.querySelectorAll("[data-view]"))b.onclick=()=>{
+ const [file,text]=views[b.dataset.view];
+ for(const tab of document.querySelectorAll("[data-view]"))tab.setAttribute("aria-pressed",String(tab===b));
+ shot.src="screens/"+file+".png";shot.alt=text;caption.textContent=text;
+};
+for(const b of document.querySelectorAll("[data-copy]"))b.onclick=async()=>{
+ const elem=document.getElementById(b.dataset.copy),old=b.textContent;
+ try{await navigator.clipboard.writeText(elem.textContent);b.textContent="Copied";}
+ catch{const r=document.createRange();r.selectNodeContents(elem);getSelection().removeAllRanges();getSelection().addRange(r);b.textContent="Selected · copy now";}
+ setTimeout(()=>b.textContent=old,2500);
+};
+</script></body></html>

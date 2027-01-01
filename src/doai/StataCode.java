@@ -41,8 +41,9 @@ final class StataCode extends JPanel {
     static String primary(Agent.Answer a){
         String main=clean(a.code);
         if(!main.isEmpty())return main;
-        String first="";
-        for(Finding row:a.findings)if(!row.fix.isBlank()){
+        // Notes wait behind a button when there is something more important, and so does their code.
+        String first="";boolean weighty=a.findings.stream().anyMatch(f->f.level!=Finding.Level.NOTE);
+        for(Finding row:a.findings)if(!row.fix.isBlank()&&!(weighty&&row.level==Finding.Level.NOTE)){
             String v=clean(row.fix);
             if(!first.isEmpty()&&!first.equals(v))return "";
             first=v;

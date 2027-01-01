@@ -16,9 +16,16 @@ public final class DoaiBridge {
     private static String home;
     private static long modified,bytes;
     private static final String[] keys={"action","provider","portable","using","report","pwd","ver","base","site","personal","plus","oldplace"};
+    /** The file that the worker writes its reply to. Stata uses the name of a temporary file again, so a reply that
+     *  comes too late would look like the reply to the next call. Each call has a name of its own here. */
+    private static Path reply;
+    private static long calls;
+    // Each doai/3 request gets one byte in order, even after Stata stops waiting.
+    private static long pending;
+    private static final List<Path> late=new ArrayList<>();
     private static void closePipe(){
         if(stream!=null)try{stream.close();}catch(IOException ignored){}
-        stream=null;worker=null;home=null;
+        stream=null;worker=null;home=null;pending=0;
     }
     private static void start(Path jar)throws IOException{
         boolean win=System.getProperty("os.name").startsWith("Windows");
@@ -60,10 +67,14 @@ public final class DoaiBridge {
         try{
             if(Runtime.version().feature()<11)throw new IOException();
             Path jar=Path.of(Macro.getLocal("jar")).toAbsolutePath().normalize();
+            if(reply!=null)late.add(reply);
+            late.removeIf(p->{try{return Files.deleteIfExists(p);}catch(IOException e){return false;}});
+            reply=Path.of(Macro.getLocal("report")+"-"+ ++calls);
+            Files.deleteIfExists(reply);
             ByteArrayOutputStream payload=new ByteArrayOutputStream();
             try(DataOutputStream data=new DataOutputStream(payload)){
                 data.writeUTF("doai/3");
-                for(String key:keys)data.writeUTF(Objects.toString(Macro.getLocal(key),""));
+                for(String key:keys)data.writeUTF(key.equals("report")?reply.toString():Objects.toString(Macro.getLocal(key),""));
                 data.writeUTF(Objects.toString(Macro.getLocal("ignore"),""));
                 if("scan".equals(Macro.getLocal("action"))){
                     data.writeUTF(Objects.toString(Macro.getLocal("saving"),""));
@@ -73,7 +84,7 @@ public final class DoaiBridge {
                 }
             }
             start(jar);
-            payload.writeTo(stream);stream.flush();
+            payload.writeTo(stream);stream.flush();pending++;
             Macro.setLocal("worker",Long.toString(worker.pid()));
             // This folder stays until Stata closes. The last worker removes it.
             Macro.setLocal("home",home);
@@ -84,18 +95,24 @@ public final class DoaiBridge {
     }
     /** Wait up to 0.1 seconds for the reply, then return so Stata can notice Break. */
     public static synchronized int await(String[] ignored){
-        Path report=Path.of(Macro.getLocal("report"));
+        Path wanted=Path.of(Macro.getLocal("report")),report=reply==null?wanted:reply;
         long start=System.nanoTime(),seen=0;
         boolean ready=false;
         try{
             while(!ready&&System.nanoTime()-start<100_000_000L){
-                // The worker sends one byte after it has closed the reply. Windows shows
-                // the file a moment earlier, when Stata cannot open it yet. A byte that
-                // comes without a file belongs to an earlier call stopped with Break.
-                boolean signal=worker!=null&&told(worker.getInputStream());
+                // Only a byte for this request can end the wait. Break leaves earlier replies in the pipe.
+                int signal=worker==null?0:told(worker.getInputStream());
+                if(signal==2){
+                    // End this call even with an older command file. The process stays available.
+                    reply=null;
+                    Macro.setLocal("reportfailed","1");
+                    Macro.setLocal("ready","0");
+                    Macro.setLocal("worker","0");
+                    return 0;
+                }
                 if(Files.isRegularFile(report)){
                     if(seen==0)seen=System.nanoTime();
-                    ready=signal||System.nanoTime()-seen>50_000_000L;
+                    ready=signal==1||System.nanoTime()-seen>50_000_000L;
                 }else if(worker==null||!worker.isAlive())break;
                 if(ready)break;
                 // Most replies take 2 ms, but a 1 ms sleep inside Stata can take 10 or more.
@@ -108,10 +125,18 @@ public final class DoaiBridge {
             ready=Files.isRegularFile(report);
             if(!ready)Macro.setLocal("worker","0");
         }
+        // Stata reads and erases the file that it named itself. A virus scanner can hold the new one for a moment.
+        if(ready&&reply!=null)try{Files.move(reply,wanted,StandardCopyOption.REPLACE_EXISTING);reply=null;}catch(IOException e){ready=false;}
         Macro.setLocal("ready",ready?"1":"0");
         return 0;
     }
-    private static boolean told(InputStream in)throws IOException{
-        int n=in.available();if(n>0)in.skip(n);return n>0;
+    private static int told(InputStream in)throws IOException{
+        int signal=0;
+        for(int n=in.available();n>0;n--){
+            int b=in.read();
+            if(b<0)break;
+            if((b==1||b==2)&&pending>0&&--pending==0)signal=b;
+        }
+        return signal;
     }
 }

@@ -118,8 +118,11 @@ final class AgentWindow {
         if(!id.equals(d.id)){id=d.id;whole.setSelected(false);}
         String which=d.selected()&&!whole.isSelected()?"Selection   ·   lines "+d.line(d.start)+"–"+d.line(Math.max(d.start,d.end-1)):
             d.text.isBlank()?"Question only":"Whole file   ·   "+d.count()+" lines";
-        source.setText(which+"    ·    "+d.name+"    ·    "+(d.selected()&&!whole.isSelected()?"No earlier turns included":"Up to 3 earlier turns"));
+        // The size of a prepared request stays in view until it is sent or the code changes.
+        source.setText(pending!=null&&pending.doc.sameCursor(d)?size(pending):
+            which+"    ·    "+d.name+"    ·    "+(d.selected()&&!whole.isSelected()?"No earlier turns included":"Up to 3 earlier turns"));
     }
+    static String size(Agent.Query q){return q.scope+"    ·    "+q.doc.name+"    ·    "+q.prompt.length()+" characters";}
     void setStatus(String value){status.setText(value);owner.view.footer.setText(value);}
     void buttons(){
         boolean busy=running!=null;
@@ -134,6 +137,7 @@ final class AgentWindow {
     void invalidate(){
         revision++;preparing=false;pending=null;content(prompt,"");buttons();
         if(tabs.getSelectedIndex()==2)tabs.setSelectedIndex(0);
+        scope();
     }
     void reset(){
         suspend("");turns.clear();owner.answer=null;owner.refresh();prediction=false;
@@ -157,7 +161,7 @@ final class AgentWindow {
         if(running==null&&auto.calls>=10){auto.stop();buttons();setStatus("Automatic review reached 10 requests.");return;}
         if(focused&&running==null&&pending==null&&!preparing&&auto.ready(s.doc,client(),System.currentTimeMillis(),editedAt)){
             try{
-                var q=Agent.prepare(s.doc,owner.app.index.current,provider(),model(),effort(),"",true,false,List.of());
+                var q=Agent.prepare(s.doc,owner.app.index.current,provider(),model(),effort(),"",true,false,List.of(),ProjectCommands.place(s.doc,owner.app.home,true));
                 launch(q,true);
             }catch(Exception e){suspend(Main.message(e));}
         }
@@ -174,11 +178,11 @@ final class AgentWindow {
         Background.IO.execute(()->{
             try{
                 Document d=owner.fresh();
-                var q=Agent.prepare(d,owner.app.index.get(),p,m,level,ask,all,predict,previous);
+                var q=Agent.prepare(d,owner.app.index.get(),p,m,level,ask,all,predict,previous,ProjectCommands.place(d,owner.app.home,false));
                 SwingUtilities.invokeLater(()->{
                     if(owner.closed||rev!=revision)return;
                     preparing=false;pending=q;content(prompt,q.prompt);tabs.setSelectedIndex(2);
-                    source.setText(q.scope+"    ·    "+q.doc.name+"    ·    "+q.prompt.length()+" characters");
+                    source.setText(size(q));
                     status.setText("Preview only   ·   No code sent");buttons();
                 });
             }catch(Exception e){SwingUtilities.invokeLater(()->{if(rev==revision){preparing=false;setStatus(Main.message(e));buttons();}});}

@@ -1,5 +1,6 @@
 package doai;
 
+import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
@@ -21,19 +22,82 @@ final class CommandTests {
         equal(mark.hi,code.substring(0,f.end).getBytes(StandardCharsets.UTF_8).length);
         return f;
     }
+    /** A lookup is a separate command, never a replacement for the program name. */
+    private static void lookup(String code,String word){
+        Finding f=mark(code,"UNKNOWN",WARNING,word,1,"");
+        expect(f.detail.contains("program list "+word+" separately")&&f.detail.contains("which "+word+" "),f.detail);
+    }
+    static void lookupReport(Path dir,Document document,List<Finding> rows,String command)throws Exception{
+        Path reply=dir.resolve("lookup-"+command+".txt");
+        ByteArrayOutputStream message=new ByteArrayOutputStream();
+        try(DataOutputStream out=new DataOutputStream(message)){
+            for(String field:List.of("doai/3","check","","","",reply.toString(),dir.toString(),"19","","","","","",""))
+                out.writeUTF(field);
+        }
+        Main.Request request=new Main.Request(new DataInputStream(new ByteArrayInputStream(message.toByteArray())));
+        request.result(document,rows,0,false,1);
+        String answer=Files.readString(reply);
+        expect(answer.contains("program list "+command+" separately")&&answer.contains("which "+command+" ")
+               &&!answer.contains("Suggestion"),answer);
+        equal(rows.get(0).fix,"");
+    }
+    private static void prefixContext(){
+        // An error caught by capture leaves the next line reachable.
+        String comparison="count if parcels = 2";
+        for(String bad:List.of("Exit","Exi")){
+            String code="capture "+bad+"\n"+comparison;
+            var rows=result(code);
+            equal(rows.size(),2);
+            Finding first=rows.get(0),next=rows.get(1);
+            equal(first.code,"TYPO");equal(first.line,1);equal(first.level,WARNING);
+            equal(code.substring(first.start,first.end),bad);
+            equal(first.fix,bad.toLowerCase(Locale.ROOT));
+            expect(!first.detail.contains("Stata stops"),"The error is caught");
+            equal(next.code,"EQ");equal(next.line,2);equal(next.fix,"parcels == 2");
+        }
+        check("exi\n"+comparison,"EXIT");
+        check("program define qzroute\nexit\nend\n"+comparison,"EQ");
+        check("program define Exit\nend\nExit\n"+comparison,"EQ");
+
+        // All three spellings of noisily leave capture in effect.
+        String test="assert !missing(parcels)",flag="gen byte large = parcels > 6";
+        for(String prefix:List.of("n cap ","no cap ","noi cap ","noisily: capture ")){
+            mark(prefix+test+"\n"+flag,"MISS",WARNING,"parcels > 6",2,"parcels > 6 if !missing(parcels)");
+        }
+        check("no "+test+"\n"+flag);
+        check("no cap "+test+"\nif _rc exit\n"+flag);
+        check("byso cap batch: "+test+"\n"+flag);
+
+        // The prefix has to start at a command boundary. Keep changes in the right frame.
+        for(String group:List.of("timeframe","timeslot","frame")){
+            check("bysort "+group+" batch: gen summ = _n\nsumm summ");
+        }
+        check("byso timeframe batch: "+test+"\n"+flag);
+        for(String prefix:List.of("frame aux: ","frame\taux: ","quietly:frame\taux: ")){
+            mark(prefix+"gen summ = _n\nsumm summ","REPEAT",WARNING,"summ",2,"");
+            check(prefix+test+"\n"+flag,"MISS");
+        }
+    }
     static void run(Path tmp)throws Exception{
         Library real=db;
         try{
             // Stable catalogue for tests even if a package with a toy name appears later.
             db=new Library(List.of(),"17",Map.of("forms",List.of("est","ren","pr","su","reg","li","clonevar","xtreg","pv"),
                 "packages",Map.of("exttoy",List.of("external example"))));
-            Finding b=mark("br br","REPEAT",WARNING,"br",1,"br");
+            prefixContext();
+            Finding b=mark("br br","REPEAT",WARNING,"br",1,"");
             equal(b.start,3);expect(b.detail.contains("variable"),"Explain ambiguous varlist");
-            mark("sysuse auto, clear\nbr br","REPEAT",WARNING,"br",2,"br");
-            mark("summ summ price","REPEAT",WARNING,"summ",1,"summ price");
-            mark("reg reg price mpg","REPEAT",WARNING,"reg",1,"reg price mpg");
-            mark("  quietly: reg   reg   price mpg, robust // error","REPEAT",WARNING,"reg",1,"quietly: reg   price mpg, robust");
-            mark("bysort id: qui summ summ price, detail","REPEAT",WARNING,"summ",1,"bysort id: qui summ price, detail");
+            // A word in a varlist can name or abbreviate a field. Preserve the outcome and explicit selection.
+            mark("sysuse auto, clear\nbr br","REPEAT",WARNING,"br",2,"");
+            mark("summ summ price","REPEAT",WARNING,"summ",1,"");
+            mark("reg reg price mpg","REPEAT",WARNING,"reg",1,"");
+            mark("  quietly: reg   reg   price mpg, robust // error","REPEAT",WARNING,"reg",1,"");
+            mark("bysort id: qui summ summ price, detail","REPEAT",WARNING,"summ",1,"");
+            String made="clear\nset obs 6\ngen double net = 7*_n\ngen int fee = 4*_n\n";
+            Finding absent=mark(made+"quietly summ summ, meanonly","REPEAT",WARNING,"summ",5,"");
+            expect(absent.detail.toLowerCase(Locale.ROOT).contains("abbrev"),absent.detail);
+            mark(made+"quietly summ summ net, meanonly","REPEAT",WARNING,"summ",5,"quietly summ net, meanonly");
+            check(made+"quietly summ net, meanonly");
             mark("qui qui summ price","REPEAT",WARNING,"qui",1,"");
             mark("noisily: noisily: count","REPEAT",WARNING,"noisily",1,"");
             mark("cap cap drop term","REPEAT",WARNING,"cap",1,"");
@@ -55,16 +119,16 @@ final class CommandTests {
             mark("egen egen avg=mean(price)","REPEAT",ERROR,"egen",1,"egen avg=mean(price)");
             mark("clonevar clonevar price2 = price","REPEAT",ERROR,"clonevar",1,"clonevar price2 = price");
             mark("count count if age == 1","REPEAT",ERROR,"count",1,"count if age == 1");
-            mark("* Café 雪 🖋\r\n\tqui\tbr\tbr","REPEAT",WARNING,"br",2,"qui\tbr");
+            mark("* Café 雪 🖋\r\n\tqui\tbr\tbr","REPEAT",WARNING,"br",2,"");
             mark("br ///\r\n  br","REPEAT",WARNING,"br",2,"");
             mark("br /* skip */ br","REPEAT",WARNING,"br",1,"");
             mark("gen gen str8 note = \"OK\"","REPEAT",ERROR,"gen",1,"");
             mark("br br if city == \"Lima\"","REPEAT",WARNING,"br",1,"");
-            mark("#delimit ;\nlist id; br br; summ price;\n#delimit cr","REPEAT",WARNING,"br",2,"br");
+            mark("#delimit ;\nlist id; br br; summ price;\n#delimit cr","REPEAT",WARNING,"br",2,"");
             mark("capture noisily gen gen byte flag=1","REPEAT",ERROR,"gen",1,"capture noisily gen byte flag=1");
             for(String code:List.of("br","browse price","br\nbr","br brand","br br*","br br_id","br br2",
                     "br br.thing","reg regional mpg","summ summer price","summ price summ","gen gen = 1",
-                    "g g=1","gen g=2","gen gen=gen+1","gen gen=price==0","gen str10 gen = \"gen\"",
+                    "g g=1","gen g=2","gen gen=price+1","gen gen=price==0","gen str10 gen = \"gen\"",
                     "gen gen2 = 1","replace replace=2","egen egen=mean(x)","clonevar clonevar = price",
                     "local local x","loc loc br br","global global x","label variable label \"label\"","rename rename x",
                     "by by: count","bysort bysort: count","foreach foreach in 1 2 {\n di `foreach'\n}",
@@ -95,21 +159,23 @@ final class CommandTests {
             check("br br\nbr br\nbr br","REPEAT","REPEAT","REPEAT");
             check("br br\ncount if x = 1\nsumm summ price","REPEAT","EQ","REPEAT");
             for(String word:List.of("z","zq","zzq","zztunknown","NoSuchThing","doesnotexist","zzq_123","_zzqxyz")){
-                mark(word+" price","UNKNOWN",WARNING,word,1,"which "+word);
+                lookup(word+" price",word);
                 check(word+"\n"+word,"UNKNOWN","UNKNOWN");
             }
-            mark("by region: qui zzq x","UNKNOWN",WARNING,"zzq",1,"which zzq");
-            mark("by capital: zzq","UNKNOWN",WARNING,"zzq",1,"which zzq");
-            mark("capt noi zzq","UNKNOWN",WARNING,"zzq",1,"which zzq");
-            mark("quietly: zzq","UNKNOWN",WARNING,"zzq",1,"which zzq");
-            mark("frame test: zzq","UNKNOWN",WARNING,"zzq",1,"which zzq");
-            mark("version 17: zzq","UNKNOWN",WARNING,"zzq",1,"which zzq");
-            mark("bysor id: zzq","UNKNOWN",WARNING,"zzq",1,"which zzq");
+            lookup("by region: qui zzq x","zzq");
+            lookup("by capital: zzq","zzq");
+            lookup("capt noi zzq","zzq");
+            lookup("quietly: zzq","zzq");
+            lookup("frame test: zzq","zzq");
+            lookup("version 17: zzq","zzq");
+            lookup("bysor id: zzq","zzq");
             mark("bros","TYPO",WARNING,"bros",1,"browse");
             mark("sumarize price","TYPO",WARNING,"sumarize",1,"summarize");
             mark("regresz price","TYPO",WARNING,"regresz",1,"regress");
             check("sumarize x\nsumarize y","TYPO","TYPO");
             check("exttoy x\nexttoy y","SSC");
+            lookupReport(tmp,draft("exttoy x"),result("exttoy x"),"exttoy");
+            lookupReport(tmp,draft("qui zzq price"),result("qui zzq price"),"zzq");
             check("zzq\nprogram define zzq\nend\nzzq","UNKNOWN");
             check("cap zzq\nzzq","UNKNOWN","UNKNOWN");
             check("program define outer\n zzq\nend\nzzq","UNKNOWN","UNKNOWN");

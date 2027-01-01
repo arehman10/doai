@@ -48,6 +48,7 @@ final class Integrity {
         }
         BasicFileAttributes a=LocalTable.attrs(path);
         if(!a.isRegularFile()||!path.toRealPath().startsWith(base.toRealPath()))throw new IOException("Unavailable path");
+        owner.protect(path,a);
         digest.reset();long total=0;
         try(InputStream in=Files.newInputStream(path,NOFOLLOW_LINKS)){
             int n;
@@ -68,6 +69,7 @@ final class Integrity {
         if(!row.has(PATHS)||!row.has(HASHES))throw new IOException("Use a CSV with path and sha256 columns in manifest().");
         String name=row.get(PATHS),expected=row.get(HASHES);
         Path path=within(name);
+        if(path!=null)owner.protect(path,null);
         if(path==null||!expected.matches("[0-9A-Fa-f]{64}")){
             blocked++;problem(row.line,"HASHROW","Invalid manifest row","Provide a relative path inside root() and a 64-character hexadecimal SHA-256 value.");return;
         }
@@ -76,6 +78,7 @@ final class Integrity {
         }
         final String actual;
         try{actual=calculate(path);}
+        catch(Scan.Conflict e){throw e;}
         catch(NoSuchFileException e){if(absent++==0)firstAbsent=row.line;return;}
         catch(IOException|SecurityException e){
             owner.active();blocked++;

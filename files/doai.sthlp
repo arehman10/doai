@@ -1,11 +1,12 @@
 {smcl}
-{* version 1.1.1   26dec2026}{...}
+{* version 1.2.0   31dec2026}{...}
 {viewerjumpto "Quick start" "doai##start"}{...}
 {viewerjumpto "Worked examples" "doai##examples"}{...}
 {viewerjumpto "Repeated and unknown commands" "doai##commands"}{...}
 {viewerjumpto "Loop example" "doai##loop"}{...}
 {viewerjumpto "Scan a folder" "doai##scan"}{...}
 {viewerjumpto "Accept a finding" "doai##ignore"}{...}
+{viewerjumpto "Code that runs and may be wrong" "doai##silent"}{...}
 {viewerjumpto "Installation" "doai##install"}{...}
 {viewerjumpto "Syntax" "doai##syntax"}{...}
 {viewerjumpto "Description" "doai##description"}{...}
@@ -27,6 +28,7 @@
 {help doai##examples:Examples} | {help doai##loop:Fix a loop} |
 {help doai##commands:Command names} |
 {help doai##scan:Scan a folder} | {help doai##ignore:Accept a finding} |
+{help doai##silent:Silent mistakes} |
 {help doai##rules:Rule codes} | {help doai##install:Install} | {help doai##syntax:Syntax} |
 {help doai##privacy:AI and privacy} | {help doai##trouble:Help}{p_end}
 
@@ -34,8 +36,12 @@
 {title:Quick start}
 
 {pstd}
+To try an offline package, use a separate Stata environment.
+See {help doai##install:Installation} for the steps.{p_end}
+
+{pstd}
 Type the next command in Stata's {bf:Command} window. It opens
-a ten-part tutorial with two deliberate problems in a skipped block.
+a ten-part tutorial with two deliberate problems in a temporary program.
 Start by editing. To run the worked examples, see example 13 under
 {help doai##scan:project checks}. Local checks need no AI account.{p_end}
 
@@ -169,20 +175,33 @@ running the code or loading any data.{p_end}
 {pstd}
 DoAI marks the second {cmd:gen} in red. Remove it to get
 {cmd:gen x = 1}. The other repeated words are amber because
-{cmd:br}, {cmd:summ} and {cmd:reg} could be variable names.
-If you meant to browse all observations, use {cmd:br} alone.
+{cmd:br}, {cmd:summ} and {cmd:reg} could name or abbreviate variables.
+Keep a field you intended to select. If it is absent, confirm the
+right field after any renames and type its full name. Use {cmd:br}
+alone only if you meant to browse every variable.
 Now try typing {cmd:gen br = 1} above {cmd:br br}. DoAI recognizes
 the new variable and removes that warning. Two {cmd:br} commands on
 separate lines are also fine.{p_end}
 
 {pstd}
+In {cmd:reg reg price mpg}, the second {cmd:reg} can be the outcome.
+If that is its full name, write {cmd:regress reg price mpg}.
+Deleting it makes {cmd:price} the outcome. Check {cmd:e(depvar)}
+and the fitted terms even when the sample size stays the same.
+In {cmd:summ summ, meanonly}, deleting the only selected field can
+leave {cmd:r(mean)} for the last variable summarized. Spell out the
+intended name. Use {cmd:summarize price} for {cmd:summ summ price}
+only after confirming that {cmd:price} alone was intended and
+{cmd:summ} was an extra command word.{p_end}
+
+{pstd}
 For {cmd:sumarize}, DoAI suggests {cmd:summarize}. If a name such
 as {cmd:zzqnofind} is missing from the index, DoAI underlines each
-occurrence in command position. Short names count too. Try
-{cmd:which zzqnofind} in the Command window to check whether Stata
-can find it. A custom command may be available to Stata even if
-DoAI cannot find it. A known community command without a local
-match gets a package note in Checks.{p_end}
+occurrence in command position. Short names count too.
+Use {cmd:program list zzqnofind} to check for a program in memory.
+Use {cmd:which zzqnofind} to check for a file or built-in command.
+A known community command without a local match gets a package
+note in Checks.{p_end}
 
 {pstd}
 The editor briefly waits for you to finish typing a name. Use
@@ -278,34 +297,31 @@ warning and line 8 first.{p_end}
 {pstd}{bf:11. Check a reproducibility package in one pass}{p_end}
 
 {pstd}
-Suppose you are in a project folder. Its {cmd:dofiles} subfolder
-contains {cmd:main.do}, several analysis scripts and an {cmd:ado}
-folder. Start with a local scan. This reads saved files without
-running any code or opening a dataset.{p_end}
+This local scan reads saved scripts in {cmd:dofiles} without running
+them or opening a dataset. Use your own paths.{p_end}
 
 {p 8 8 2}{cmd:doai scan using "dofiles"}{p_end}
 {p 8 8 2}{cmd:return list}{p_end}
 
 {pstd}
-Compare {cmd:r(files)} with the number of scripts you expected.
-Investigate {cmd:r(skipped)} before relying on the totals. To get a
-row for every finding, name a CSV file. DoAI overwrites an existing
-file only when you add {cmd:replace}.{p_end}
+Compare {cmd:r(files)} with your count. Review {cmd:r(skipped)}.
+Save one CSV row per finding. Overwriting requires {cmd:replace}.{p_end}
 
 {p 8 8 2}{cmd:doai scan using "dofiles", saving("checks.csv")}{p_end}
 {p 8 8 2}{cmd:doai scan using "dofiles", saving("checks.csv", replace)}{p_end}
 
 {pstd}
-Read the file, line, column, severity, rule, title and detail in
-{cmd:checks.csv}. If it points to line 12 of {cmd:main.do}, open
-that file and go to line 12. To inspect this file in Results, use{p_end}
+{cmd:checks.csv} lists file, line, column, severity, rule, title and
+detail. Keep it private. It can show paths and variable names or
+quote values typed in {cmd:input} rows. Check one file in Results with{p_end}
 
 {p 8 8 2}{cmd:doai check using "dofiles/main.do"}{p_end}
 
 {pstd}
-This example uses a fictitious folder. Substitute your own paths.
-Only local checks run. The report can contain private paths and variable
-names, so keep it with the project.{p_end}
+The source list and CSV {cmd:file} column add one apostrophe to
+formula-like paths. {cmd:@read.do} appears as {cmd:'@read.do} and
+{cmd:'@read.do} as {cmd:''@read.do}. Omit one leading
+{cmd:"Detail - "} in details. Keep repeated prefixes and apostrophes.{p_end}
 
 {pstd}{bf:12. Investigate a warning without changing the file}{p_end}
 
@@ -326,14 +342,16 @@ known cost. If the inputs must both be observed, add
 {pstd}{bf:13. Run the car-listing tutorial safely}{p_end}
 
 {pstd}
-From the Command window, save the practice file and run all of it.
-Stata skips the opening puzzle. The tutorial uses {cmd:preserve}
+From the Command window, save the practice file under a fresh name.
+After saving succeeds, run the entire file.
+Stata defines the opening puzzle as a temporary program and drops it
+without calling it. The tutorial uses {cmd:preserve}
 before clearing memory to make twelve fictional listings.
 After the calculations, {cmd:restore} brings back your data.
 The tutorial saves no datasets and sends no AI requests.{p_end}
 
-{p 8 8 2}{cmd:doai demo, saving("cars.do", replace)}{p_end}
-{p 8 8 2}{cmd:do "cars.do"}{p_end}
+{p 8 8 2}{cmd:doai demo, saving("cars_tutorial.do")}{p_end}
+{p 8 8 2}{cmd:do "cars_tutorial.do"}{p_end}
 
 {pstd}
 Six cars cost at least 10,000. Two prices are unknown, so the share
@@ -365,7 +383,11 @@ The second scan connects the files. Look for {cmd:MEDWEIGHT} in
 {cmd:project.csv}. Rescaling can move a halfway tie through rounding,
 even in double precision. Check the median using the original
 {cmd:weight} on the same sample when the factor is constant by shop.
-Changing {cmd:pw=share} to {cmd:pw=weight} removes this warning.{p_end}
+Confirm that the median still uses those weights. A new dataset
+can reuse the name for a different quantity. For an allocation,
+check that the shares sum to one and that the amounts add back to
+the original total. Applying a share twice may be intentional
+for a different weighting scheme.{p_end}
 
 {pstd}{bf:15. Supply units and categories}{p_end}
 
@@ -396,7 +418,10 @@ Optional dictionary columns
 are {cmd:source} (input filename), {cmd:value} (numeric code),
 {cmd:category} (code label) and {cmd:frequency} (unweighted count).
 Use one row per category. An empty frequency means unknown.
-Only enter 0 when you know that no cases had this code.{p_end}
+Only enter 0 when you know that no cases had this code.
+Before mapping categories, compare populated codes and attached
+labels with the dictionary for this population. Decide where each
+omitted code belongs. Give a new concept its own field and labels.{p_end}
 
 {pstd}{bf:16. Verify a manifest from a data provider}{p_end}
 
@@ -436,48 +461,60 @@ missing. Delete the first line and the warning appears.{p_end}
 {pstd}
 The warning also returns if a line in between can add missing values,
 such as {cmd:replace income = . if income < 0} or a {cmd:merge}.
-DoAI cannot see checks in another file or facts about the data. When
-you know that a line is right, say so beside it.{p_end}
+DoAI may miss checks in other files or values known only at run time.
+Verify the data before you ignore this warning.{p_end}
 
 {p 8 8 2}{cmd:keep if income > 5000   // doai: ignore MISS (checked in clean.do)}{p_end}
 
 {pstd}
-On a line of its own, the comment covers the next command. The second
-form below covers the whole file. Without a code, a comment covers
-every rule. Text after the codes is for your readers.{p_end}
+A comment on its own covers the next command. {cmd:ignore-file}
+covers the file. A bare directive covers all rules except {cmd:IGNORE}.
+An unknown first code triggers that note and the comment has no
+effect, even with a reason. Put reasons in parentheses.{p_end}
 
 {p 8 8 2}{cmd:* doai: ignore MISS UNKNOWN}{p_end}
 {p 8 8 2}{cmd:* doai: ignore-file UNKNOWN}{p_end}
 
 {pstd}
-To leave out a rule for one report, name it in the command.
-{cmd:r(ignored)} counts the findings that were left out.{p_end}
+For one report, {cmd:ignore(IGNORE)} hides notes about unknown
+codes. These notes do not count toward {cmd:r(ignored)}.{p_end}
 
 {p 8 8 2}{cmd:doai check using "analysis.do", ignore(MISS)}{p_end}
 {p 8 8 2}{cmd:doai scan using "dofiles", ignore(UNKNOWN SSC)}{p_end}
 
+{marker silent}{...}
+{pstd}{bf:18. Find lines that run and may not do what you meant}{p_end}
+
+{pstd}
+Type these lines in a blank tab and leave them unrun. Stata would
+accept lines 2, 3 and 4. DoAI marks each of them.{p_end}
+
+{p 8 8 2}{cmd:sort year}{p_end}
+{p 8 8 2}{cmd:bysort id: gen change = wage - wage[_n-1]}{p_end}
+{p 8 8 2}{cmd:replace income = income if year == 2020}{p_end}
+{p 8 8 2}{cmd:drop if age < 18}{p_end}
+
+{pstd}
+Line 2 sorts the data by {cmd:id}, and Stata does not keep the years in
+order within each {cmd:id}. The earlier observation can differ from run
+to run. Line 3 changes nothing. Line 4 keeps the observations where age
+is missing, because Stata treats missing as larger than any number. If
+they should go too, these lines say so.{p_end}
+
+{p 8 8 2}{cmd:bysort id (year): gen change = wage - wage[_n-1]}{p_end}
+{p 8 8 2}{cmd:drop if age < 18 | missing(age)}{p_end}
+
 {marker install}{...}
-{title:Install, update or remove}
+{title:Install the local package offline}
 
 {pstd}
-{bf:Install from SSC.} Type this command in Stata's Command window.{p_end}
+Extract the net package. Use a fresh session with a separate
+profile and an empty, disposable PLUS directory. Check {cmd:sysdir}
+and {cmd:net query}. Stop if they point to your usual installation.
+Use the path of the folder containing {cmd:stata.toc}, {cmd:doai.pkg}
+and the {cmd:files} subfolder. For example,{p_end}
 
-{p 8 8 2}{cmd:ssc install doai}{p_end}
-
-{pstd}
-{bf:Install from GitHub.} This gives the current source version. Paste
-the command as a single line. See the
-{browse "https://github.com/arehman10/doai":project page} for the source
-and platform requirements.{p_end}
-
-{p 2 2 0}{cmd:net install doai, from("https://raw.githubusercontent.com/arehman10/doai/main/")}{p_end}
-
-{pstd}
-{bf:Install offline.} If you have the DoAI-net ZIP, extract it first.
-Use the full path to the folder containing {cmd:stata.toc},
-{cmd:doai.pkg} and the {cmd:files} subfolder. For example,{p_end}
-
-{p 8 8 2}{cmd:net install doai, from("C:/Downloads/DoAI-net")}{p_end}
+{p 8 8 2}{cmd:net install doai, from("C:/Test/DoAI-net")}{p_end}
 
 {pstd}
 {bf:Confirm the installation.} Install only one copy.
@@ -514,43 +551,9 @@ For a local check with no display, use {cmd:doai check using}
 and a filename.{p_end}
 
 {pstd}
-{bf:Update an installed copy.} Save drafts and stop DoAI.
-For a copy from SSC, type{p_end}
-
-{p 8 8 2}{cmd:doai stop}{p_end}
-{p 8 8 2}{cmd:ssc install doai, replace}{p_end}
-
-{pstd}
-{bf:Change from a GitHub copy or a beta to SSC.} Check which package
-Stata finds. Remove the earlier registration before installing the
-new version. Using {cmd:replace} alone can leave two entries in
-{cmd:ado dir}.{p_end}
-
-{p 8 8 2}{cmd:which doai}{p_end}
-{p 8 8 2}{cmd:ado dir}{p_end}
-{p 8 8 2}{cmd:ado uninstall doai}{p_end}
-{p 8 8 2}{cmd:capture program drop doai}{p_end}
-{p 8 8 2}{cmd:ssc install doai}{p_end}
-
-{pstd}
-If Stata reports multiple matches, run {cmd:ado dir}. Identify the
-number of each DoAI entry. For example, {cmd:ado uninstall [3]}
-removes package number 3. Use this only if entry 3 actually names
-DoAI. Recheck the list before each removal. Reinstall once.{p_end}
-
-{pstd}
-For a manual copy in PERSONAL, back up the old DoAI files outside
-the ado path first. Keep personal edits and review history.
-Then install one copy as shown above and verify that Stata finds
-the new version.{p_end}
-
-{p 8 8 2}{cmd:which doai}{p_end}
-{p 8 8 2}{cmd:doai status}{p_end}
-{p 8 8 2}{cmd:ado dir}{p_end}
-
-{pstd}
-To remove an installed copy, close DoAI and type
-{cmd:ado uninstall doai}. This leaves review history intact.{p_end}
+Compare any supplied SHA-256 digests and check that
+{cmd:which doai} shows the intended directory.
+Preserve any existing registration and user files.{p_end}
 
 {marker syntax}{...}
 {title:Syntax}
@@ -630,14 +633,19 @@ comment in the do-file. See {help doai##ignore:example 17}.{p_end}
 {phang}
 {opt saving(filename.csv [, replace])} writes a UTF-8 CSV with the findings
 from {cmd:scan}. Use an existing parent folder. An existing file is
-overwritten only with {cmd:replace}. Each finding has a
-one-based line and column. Skipped files have a separate row.
+overwritten only with {cmd:replace}. Give the report its own path,
+separate from the manifest, listed files and dictionary inputs.
+Each source finding has a one-based line and column.
+Skipped files have a separate {cmd:SKIP} row with no line or column.
+{cmd:SKIP} is a status and cannot be used with {cmd:ignore()}.
 Files without findings have no row. With {cmd:doai demo},
 {opt saving(filename.do [, replace])} saves the practice file without
 opening an editor.{p_end}
 
 {phang}
-{opt quick} keeps independent file checks and skips project checks.
+{opt quick} keeps file checks and skips the additional project analysis.
+File checks can still consult nearby scripts for command definitions
+and evidence of how a script is called.
 Omit this option when supplying a manifest or dictionary.{p_end}
 
 {phang}
@@ -693,18 +701,28 @@ a review earlier.{p_end}
 Red underlines flag likely errors. Amber marks warnings.
 Short labels appear where the line has room. The panel lists
 findings even when labels do not fit. Double-click a finding to jump.
-{bf:Copy} copies a proposed fix. Replace only the relevant code.
+Read the explanation before choosing {bf:Copy}. In a small panel,
+scroll down through the explanation to see the proposed edit.
+Replace only the relevant code.
 Marks are temporary and stay out of the saved file.{p_end}
 
 {pstd}
 Local checks use the entire document, even with a selection.
 They cover common assignment, comparison, loop and display errors,
 missing delimiters, unclosed blocks, misspellings, missing-value risks
-and some merge problems. DoAI can flag overlapping recodes, repeated
-tests, likely encoding problems, long labels, cleanup order and
-calculations with inconsistent units. Saved-file checks also look
-for matching helper commands beside the file and under its
-{cmd:ado} subfolder.
+and some merge problems. DoAI can flag conditions that are always or
+never true, blocks that repeat the same code, a local that still holds
+text from an earlier loop, a value label stored as a description,
+overlapping recodes, repeated tests, likely encoding problems, long
+labels, cleanup order and calculations with inconsistent units.
+Saved-file checks can consult nearby scripts, including scripts
+in parent and adjacent folders. A helper named in a program body
+need only be available when that call runs. Defining the outer
+program stores the body. Check the actual order of calls, including
+any calls before the helper is defined. An open do-file is part
+of a project when it lies in the folder where Stata works or in a
+folder below it.
+After {cmd:cd}, type {cmd:doai} again so that DoAI uses the new folder.
 Structured option tables from installed help
 can suggest spellings. These tables can omit valid options.
 Use {cmd:help} for the command to verify a warning.{p_end}
@@ -714,15 +732,158 @@ A comparison such as {cmd:income > 5000} is flagged unless the code
 above it rules out missing values. DoAI understands {cmd:assert},
 {cmd:keep if}, {cmd:drop if}, {cmd:isid} and similar lines, and it
 forgets them when a later line can bring missing values back.
-Commands after a top-level {cmd:exit} never run, so DoAI adds a note
-and stops there.{p_end}
+For a calculation such as {cmd:ln(income) > 8}, DoAI says nothing as
+soon as the code makes missing values unlikely. Commands after a
+top-level {cmd:exit} never run, so DoAI adds a note and stops
+there.{p_end}
+
+{pstd}
+DoAI normally treats {cmd:year} in a loaded file as complete.
+Check that assumption. A test limited to observations with
+a recorded year cannot establish completeness for all rows.
+{cmd:income == .} matches the plain missing value alone.
+{cmd:income != .} can still admit {cmd:.a} through {cmd:.z}.
+Dropping both {cmd:.} and {cmd:.a} still leaves {cmd:.b} through
+{cmd:.z}. Keep an original copy if the reasons matter.{p_end}
+
+{pstd}
+Keep each condition tied to its purpose. In
+{cmd:(score > 5 & !missing(score)) | waiver == 1}, a waiver
+still qualifies someone whose score is unknown. If the score is
+unknown and there is no waiver, decide whether the flag should
+be zero or missing. The choice affects a mean or a count.{p_end}
+
+{pstd}
+A stored missing result can hide a valid calculation. A byte holds
+integers from -127 through 100. If a percentage may fall outside that
+range, widen the calculation and recompute from the original inputs
+before guarding against missing values. For a percentage such as
+{cmd:100 * change / base}, use {cmd:double} from the start, checking
+the denominator and any intended rounding. Recasting a stored
+missing value cannot restore a lost percentage. A replacement
+with {cmd:nopromote} can lose values too. Check the measured
+observations, numerator and denominator against the inputs. After a
+fill or recode, check the original input before assigning a flag.
+Rescan and compare the affected observations after each edit.{p_end}
+
+{pstd}
+After {cmd:generate high = x > 5 if !missing(x)}, use
+{cmd:count if high == 1} to count known positives or
+{cmd:keep if high == 1} to retain them.
+{cmd:count if high} counts missing flags, too. When calculating a
+mean, a missing flag leaves that observation out of the denominator.
+A zero stays in it.{p_end}
+
+{pstd}
+Check the step that produced the value. For a sample median, use
+{cmd:summarize x, detail}. Check {cmd:r(N)} and save {cmd:r(p50)}
+immediately in a fresh scalar before a command such as {cmd:count}
+replaces the results. An empty reference sample supplies no median.
+Check both the score and the cutoff before classifying observations.
+Decide separately what an unavailable cutoff means.{p_end}
+
+{pstd}
+The function {cmd:year()} needs days. A value in milliseconds can
+give a plausible but wrong year. For timestamps from {cmd:clock()},
+use {cmd:year(dofc(stamp))} and verify a known date.
+A number written as YYYYMMDD needs a different conversion.{p_end}
+
+{pstd}
+If a running value refers to its previous observation, verify the
+initial value and row order within each group. For an opening
+balance on the first row, keep that row intact and start the
+lagged update at {cmd:if _n > 1} within the ordered group.
+A comparison guard cannot recover a starting value that an earlier
+replacement erased.{p_end}
+
+{pstd}
+{bf:Comparisons and replacements.} In a chain such as
+{cmd:5 <= x < 10}, precedence determines which comparison gives
+the 0 or 1 used by the other. For a lower bound of 5 inclusive and
+an upper bound of 10 exclusive, write {cmd:x >= 5 & x < 10}.
+Use {cmd:inrange()} only when both endpoints belong. A
+{cmd:recode} range includes both endpoints, so check shared
+boundaries and fractional values.{p_end}
+
+{pstd}
+If a known amount must survive an incomplete update, check every
+required operand and both sides of a variable cutoff. After copying
+one field to another, the copy cannot be missing while the original
+is known unless something changed. For a fallback, check the
+destination and the alternate source. Match the units of the main
+value, fallback and cutoff, then check the denominator separately.
+Handle special codes according to the codebook before a broader
+cleanup erases them.{p_end}
+
+{pstd}
+{cmd:destring qty, generate(amount)} keeps {cmd:qty} as a string.
+Check conversion before comparing {cmd:amount} with a number.
+Keep identifiers with meaningful leading zeros as strings.{p_end}
+
+{pstd}
+{bf:Program state.} Under {cmd:#delimit ;} or {cmd:#d ;}, put the
+terminating semicolon before any {cmd://} comment. A semicolon in
+quotes or in the comment does not end the command.
+{cmd:#d cr} restores newline delimiters.
+{cmd:restore, preserve} and {cmd:restore, pres} retain the saved
+copy. Another {cmd:preserve} can fail with {cmd:r(621)}. Use plain
+{cmd:restore} if you want to restore the data and release the copy.{p_end}
+
+{pstd}
+Specify {cmd:vce()} only once. {cmd:regress} accepts
+{cmd:robust cluster(id)}. {cmd:tobit} rejects both legacy options,
+even separately. {cmd:glm} accepts {cmd:robust} with
+{cmd:vce(cluster id)}. Use your cluster ID for {cmd:id}
+and check the variance estimator. For random draws, record the
+starting state and draw order. A seed in an uncalled program
+has no effect. Preserve the driver's sequence. For a standalone
+run, set the seed once before the first draw.{p_end}
+
+{pstd}
+A rank can be finite when the sort key is missing.
+Checking that key after ranking keeps the original denominator.
+Removing observations first can change ranks for measured rows.
+If the first record must be reproducible, specify a tie rule.
+Use {cmd:bysort group (score id): keep if _n == 1} only if
+the lowest ID should decide ties and the key is unique.
+Verify that assumption with {cmd:isid group score id}.{p_end}
+
+{pstd}
+A {cmd:version} directive can change the matches from
+{cmd:regexm()}. Check which observations match and what each
+capture contains. In particular, the version 17 byte engine
+does not support noncapturing groups. Changing a group can
+change the numbers of later captures. A saved match indicator
+does not store each row's captures. Match the current row as
+you extract its group and verify the results by identifier.{p_end}
+
+{pstd}
+Stata rejects nested {cmd:missing()} calls, including {cmd:mi()}.
+If a numeric expression already uses one, calculate its value
+once in a separate variable and check that result.
+The comparison {cmd:value < .} screens out all numeric missing
+codes.{p_end}
 
 {pstd}
 A clean report does not establish that code will run. Checks cannot
-know observation values, expanded macros, active programs, all legal
-options or the effects of called files. Input data and other languages
-are skipped. The size limit is 4 MiB. Statements over 80,000 characters
-receive a note and are skipped.{p_end}
+know all observation values, expanded macros, active programs, legal
+options or effects of called files. The limit is 4 MiB per file.
+Command checks skip input rows and code in other languages. Some
+checks can use the row values. With simple {cmd:set obs} and
+{cmd:input}, checks can resume after the last row if the count is
+known. Do not add an extra {cmd:end} after filling preallocated
+rows. If the boundary is unclear, later commands may be skipped.
+Check them separately and verify the row count.{p_end}
+
+{pstd}
+{bf:Statement length.} DoAI skips a statement and reports {cmd:LIMIT}
+when its analyzed span exceeds 80,000 UTF-16 code units. It masks
+comments with spaces and replaces each quoted string with one marker
+followed by spaces. It then trims leading and trailing whitespace.
+A final quoted string contributes only its marker. Spaces inside
+the span still count, including masked text followed by more code.
+A character outside the basic multilingual plane uses two units.
+The next separate command is still checked.{p_end}
 
 {pstd}
 For a local prediction, pause at the end of a partial command or
@@ -736,8 +897,11 @@ accepts Ctrl+Space or Command+Space, subject to OS shortcuts.
 {title:Rule codes}
 
 {pstd}
-Each finding shows a code. Use it with {cmd:ignore()} or in a
-{help doai##ignore:comment}. Codes can be typed in lowercase.{p_end}
+You can use lowercase codes. Use {cmd:ignore()} for any rule or a
+{help doai##ignore:comment} for any rule except {cmd:IGNORE}.
+Severity depends on context. For example, {cmd:REPEAT} can be a red
+error for an extra command or an amber warning for a possible
+variable name or abbreviation.{p_end}
 
 {synoptset 14 tabbed}{...}
 {synopthdr:code}
@@ -766,8 +930,10 @@ Each finding shows a code. Use it with {cmd:ignore()} or in a
 {synopt:{cmd:FORRANGE}}forvalues range{p_end}
 {synopt:{cmd:SUMOPT}}detail with meanonly{p_end}
 {synopt:{cmd:USING}}merge without using{p_end}
-{synopt:{cmd:REPEAT}}command typed twice{p_end}
+{synopt:{cmd:LABELWORD}}label name before its subcommand, or label typed twice{p_end}
+{synopt:{cmd:COMMA}}number with a comma, as in 10,000{p_end}
 {syntab:Names, quotes and options}
+{synopt:{cmd:REPEAT}}repeated command or possible variable name or abbreviation{p_end}
 {synopt:{cmd:QUOTE}}string open at the end of a line{p_end}
 {synopt:{cmd:CONT}}/// with no next line{p_end}
 {synopt:{cmd:DELIM}}missing semicolon{p_end}
@@ -779,8 +945,10 @@ Each finding shows a code. Use it with {cmd:ignore()} or in a
 {synopt:{cmd:UNKNOWN}}command not found{p_end}
 {synopt:{cmd:OPTSPELL}}option spelling{p_end}
 {synopt:{cmd:OPTARG}}option without its argument{p_end}
-{syntab:The code runs, but the result may be wrong}
-{synopt:{cmd:MISS}}missing passes > or >={p_end}
+{syntab:The result may be wrong, or Stata stops at this line}
+{synopt:{cmd:STORAGE}}storage can round a value or make it missing{p_end}
+{synopt:{cmd:DATEUNIT}}daily function given milliseconds{p_end}
+{synopt:{cmd:MISS}}missing values can change a result or sample{p_end}
 {synopt:{cmd:OVERWRITE}}missing inputs erase a value{p_end}
 {synopt:{cmd:FALLBACK}}missing original blocks a fallback{p_end}
 {synopt:{cmd:DUPVAR}}variable generated twice{p_end}
@@ -788,10 +956,23 @@ Each finding shows a code. Use it with {cmd:ignore()} or in a
 {synopt:{cmd:MERGE}}merge m:m{p_end}
 {synopt:{cmd:MERGEVAR}}merge indicator already exists{p_end}
 {synopt:{cmd:RESHAPE}}reshape without i(){p_end}
-{synopt:{cmd:PRESERVE}}preserve twice{p_end}
-{synopt:{cmd:VCE}}two variance estimators{p_end}
+{synopt:{cmd:PRESERVE}}a preserved copy is still active{p_end}
+{synopt:{cmd:VCE}}unsupported or conflicting variance options{p_end}
 {synopt:{cmd:OVERLAP}}recodes overlap{p_end}
 {synopt:{cmd:DUPTEST}}same test twice{p_end}
+{synopt:{cmd:ALWAYS}}condition always true{p_end}
+{synopt:{cmd:NEVER}}condition or branch never true{p_end}
+{synopt:{cmd:CHAIN}}two comparisons in a row{p_end}
+{synopt:{cmd:BARE}}variable tested without a value{p_end}
+{synopt:{cmd:SELFREF}}new variable computed from itself{p_end}
+{synopt:{cmd:STAR}}comment hides code below it{p_end}
+{synopt:{cmd:NOCHANGE}}replace x = x changes nothing{p_end}
+{synopt:{cmd:SAMECODE}}if and else run the same code{p_end}
+{synopt:{cmd:LABELVAR}}value label stored as a description{p_end}
+{synopt:{cmd:ORDER}}order within groups not fixed{p_end}
+{synopt:{cmd:LEFTOVER}}local keeps text from an earlier loop{p_end}
+{synopt:{cmd:GONE}}variable renamed or dropped above{p_end}
+{synopt:{cmd:NEARNAME}}name differs from the line above{p_end}
 {synopt:{cmd:ZEROFLAG}}missing category becomes 0{p_end}
 {synopt:{cmd:UNITS}}fallback in another unit{p_end}
 {synopt:{cmd:SCALE}}ratio beside a percentage{p_end}
@@ -803,12 +984,20 @@ Each finding shows a code. Use it with {cmd:ignore()} or in a
 {synopt:{cmd:USERPATH}}path inside a user profile{p_end}
 {synopt:{cmd:ENCODING}}garbled characters{p_end}
 {synopt:{cmd:LABEL80}}label over 80 characters{p_end}
+{synopt:{cmd:REGEXCAP}}capture can read a different match{p_end}
+{synopt:{cmd:REGEXREP}}Unicode replacement uses a backslash before a group number{p_end}
+{synopt:{cmd:REGEXVER}}byte regex group, backreference or repetition depends on the compatibility version{p_end}
+{synopt:{cmd:IMPORTTYPE}}numeric comparison on a string field{p_end}
 {syntab:Notes}
 {synopt:{cmd:SSC}}known package, not installed{p_end}
 {synopt:{cmd:BUNDLED}}also ships with the project{p_end}
-{synopt:{cmd:LANG}}embedded block skipped{p_end}
+{synopt:{cmd:LANG}}command checks skip input rows or embedded code{p_end}
+{synopt:{cmd:TWICE}}variable listed twice{p_end}
+{synopt:{cmd:SEED}}random draws can depend on the caller's state{p_end}
+{synopt:{cmd:NOEXTEND}}encode can add codes to a label{p_end}
+{synopt:{cmd:EPS}}graph loses something in an EPS file{p_end}
 {synopt:{cmd:EXIT}}lines after exit not checked{p_end}
-{synopt:{cmd:LIMIT}}size limit reached{p_end}
+{synopt:{cmd:LIMIT}}part of the code not checked{p_end}
 {synopt:{cmd:IGNORE}}unknown code in an ignore comment{p_end}
 {syntab:Across files and metadata, with doai scan}
 {synopt:{cmd:CODEGAP}}category missing from a mapping{p_end}
@@ -871,8 +1060,11 @@ Cancellation may still count toward usage.{p_end}
 
 {pstd}
 Each request allows 160,000 source characters and a 1,200-character
-question. DoAI keeps replies to older versions separate from current
-line markers. It never executes an answer.{p_end}
+question. If the code uses commands that another do-file of the project
+defines, the prompt lists their names, so that the reply does not call
+them unknown. DoAI keeps replies to older versions separate from current
+line markers. It never executes an answer. When a reply holds errors or
+warnings, its notes wait behind a {bf:Show} button.{p_end}
 
 {pstd}
 {cmd:doai history} opens local encrypted requests and replies, including
@@ -907,16 +1099,19 @@ available when offline. No packages are installed or upgraded.{p_end}
 {pstd}
 {cmd:check} returns scalars {cmd:r(issues)} for all findings including
 {cmd:r(notes)}, {cmd:r(errors)}, {cmd:r(warnings)} and {cmd:r(lines)} for physical
-lines including a final empty editor line. {cmd:r(ignored)} counts
-findings left out by a comment or {cmd:ignore()}, for {cmd:check} and
-{cmd:scan}. A successful check can have findings. {cmd:check} and {cmd:status} return scalar {cmd:r(running)}
+lines including a final empty editor line. For {cmd:check} and {cmd:scan},
+{cmd:r(ignored)} counts suppressed findings except {cmd:IGNORE} notes.
+A successful check can have findings. {cmd:check} and {cmd:status} return scalar {cmd:r(running)}
 equal to 1 when the selected panel is open and 0 otherwise.{p_end}
 
 {pstd}
 {cmd:r(first)} is the first flagged line, or zero if none.
 {cmd:r(check_ms)} measures the local scan in milliseconds and
 excludes startup, file reading and displaying the report.
-Results prints up to 150 findings. The panel can show more.{p_end}
+Results prints up to 150 findings. It includes qualifications for
+edits that can change the analysis. For a long explanation or edit,
+open Checks. For a saved file, the scan CSV includes the full detail.
+The panel can show more than 150 findings.{p_end}
 
 {pstd}
 {cmd:scan} returns {cmd:r(files)} and {cmd:r(skipped)}, and totals for
@@ -932,7 +1127,9 @@ already included in the totals. Results shows up to 25 of them.
 {cmd:r(hashed)} counts successful file reads. {cmd:r(mismatches)}
 is the subset that differed. {cmd:r(absent)} counts missing files.
 {cmd:r(unverified)} counts invalid, duplicate or unreadable entries.
-These counters are zero when the corresponding option is absent.{p_end}
+The dictionary count is zero without {cmd:dictionary()}. The file
+verification counts are zero without {cmd:manifest()}. A full scan
+can report project findings even without either option.{p_end}
 
 {pstd}
 A warning is a reason to investigate. Related variable names can

@@ -23,6 +23,8 @@ final class ReplyView extends JPanel implements Scrollable {
         final boolean current;
         final int size;
         int visible=10;
+        /** Notes stay behind a button when the reply also has errors or warnings. */
+        boolean notes;
         Turn(Agent.Answer reply,boolean valid){
             answer=reply;current=valid;
             int len=reply.query.question.length()+reply.summary.length()+reply.code.length();
@@ -189,7 +191,8 @@ final class ReplyView extends JPanel implements Scrollable {
         }
         List<Finding> rows=new ArrayList<>(a.findings);
         rows.sort(Comparator.comparing((Finding f)->f.level).thenComparingInt(f->f.line));
-        for(int i=0;i<Math.min(t.visible,rows.size());i++){
+        int weighty=(int)rows.stream().filter(f->f.level!=Finding.Level.NOTE).count(),limit=t.notes||weighty==0?rows.size():weighty;
+        for(int i=0;i<Math.min(t.visible,limit);i++){
             Finding f=rows.get(i);
             JTextArea title=prose("Line "+f.line+"    "+f.level.label()+"    "+f.title,13,true,color(f.level));
             title.setBackground(tint(f.level));
@@ -199,10 +202,13 @@ final class ReplyView extends JPanel implements Scrollable {
             String fix=StataCode.clean(f.fix);
             if(!fix.isBlank()&&shown.add(fix.strip()))block(fix,"Stata   ·   Line "+f.line);
         }
-        if(t.visible<rows.size()){
-            JButton more=button("Show more findings ("+(rows.size()-t.visible)+" remaining)","Reveal more findings from this reply",()->{
+        int left=rows.size()-Math.min(t.visible,limit);
+        if(left>0){
+            boolean only=limit<rows.size()&&t.visible>=limit;
+            JButton more=button(only?left==1?"Show 1 note":"Show "+left+" notes":"Show more findings ("+left+" remaining)","Reveal more findings from this reply",()->{
                 int y=conversation.getViewport().getViewPosition().y;
-                t.visible+=10;rebuild(y);
+                if(only){t.notes=true;t.visible=Math.max(t.visible,limit)+10;}else t.visible+=10;
+                rebuild(y);
             });
             add(more);
         }

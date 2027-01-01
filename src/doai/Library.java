@@ -11,21 +11,27 @@ import java.util.stream.Collectors;
 import static doai.Json.*;
 
 /** Immutable library generation with lazy help and option reads. No ado code is executed. */
-final class Library {
+class Library {
     static final String[] TAGS={"Base","Site","Personal","Plus","Oldplace"};
     static final String BASE="about ado append args assert by bysort capture cd clear cls cmdlog compress confirm constraint continue copy count data datasignature describe di dir discard display do drop edit else encode end erase error estimates exit expand export file for foreach forvalues frame frames generate gettoken global graph help if import include infile infix input inspect isid keep label levelsof list local log macro mark markout marksample mata matrix merge mkdir more noisily order pause post postclose postfile predict preserve program putmata python quietly recast recode regress rename replace reshape restore return run save scalar search set shell sleep sort split sreturn summarize syntax sysdir sysuse tabulate tempname tempfile tempvar timer tokenize trace translate type use version view viewsource webuse which while window winexec browse codebook duplicates egen destring tostring assert correlate contract collapse logit logistic probit margins xtset xtreg tabstat test tabdisp twoway tsset svy mixed keep egen rmdir doedit doai net ssc table collect recast format findfile findit format putexcel factor histogram quietly noi noisily regress scatter egen unab xtdescribe estat help xeq sem gsem anova ivregress ivprobit poisson encode decode ereturn replace quietly drawnorm lowess pca tab1 tab2 tabulate summarize xi stset stcox mi mean proportion preserve restore infix recode recast tostring fillin adopath discard java javacall set trace scalars display ereturn noisily forvalues bysort frame postutil ttest data _on_colon_parse as in end doai";
     /** Built-in commands with no help file. Each name was confirmed with which in Stata 19.5. */
-    static final String INTERNAL="__rm_dir _absorb_terms _alias_not_allowed _anovaparse _anovatest _append _asis _at_strip_contrast _b_term_info _bcalendar _byobs _check_eclass _clogit _clogit_lf _cls _cluster _clustermat _cnreg _dialog _dta_verifyfmt _dyntext _exact_msa _fevdstd _fv_term_info _fvonlyparse _fvparse _gedi _huber _kalman1 _ktau _label _makecns _manova _manovatest _manovatest10 _merge _mlmatbysum _ms_dzb_dx _ms_means _ms_omit_unset _ms_setvalues _msparse _nptrend_jt _ologit _oprobit _order _permute _post_fvinfo _put_coef_table _putdocx_textblock_append _putdocx_textblock_begin _qcd _qsort _reg_to_anova _regress _rotate_mat _search _sfevdstd _strip_contrast _svy _test _tobit _unabcmd _varfstd _view _xta2 _xtwhw _xtzv _xtzw _zipfile factor_cmd8 gdi rotate_cmd8 score_cmd8 unopvarlist q subwin lo whic tempfil insh inshe inshee";
+    static final String INTERNAL="__rm_dir _absorb_terms _alias_not_allowed _anovaparse _anovatest _append _asis _at_strip_contrast _b_term_info _bcalendar _byobs _check_eclass _clogit _clogit_lf _cls _cluster _clustermat _cnreg _dialog _dta_verifyfmt _dyntext _exact_msa _fevdstd _fv_term_info _fvonlyparse _fvparse _gedi _huber _kalman1 _ktau _label _makecns _manova _manovatest _manovatest10 _merge _mlmatbysum _ms_dzb_dx _ms_means _ms_omit_unset _ms_setvalues _msparse _nptrend_jt _ologit _oprobit _order _permute _post_fvinfo _put_coef_table _putdocx_textblock_append _putdocx_textblock_begin _qcd _qsort _reg_to_anova _regress _rotate_mat _search _sfevdstd _strip_contrast _svy _test _tobit _unabcmd _varfstd _view _xta2 _xtwhw _xtzv _xtzw _zipfile factor_cmd8 gdi rotate_cmd8 score_cmd8 unopvarlist q subwin lo whic tempfil insh inshe inshee beep bee cp stypop";
     static final Set<String> COMMON=new HashSet<>(List.of(BASE.split(" ")));
     static final Map<String,String> ABBR=new HashMap<>(),HINTS=new HashMap<>();
     static {
         for(String word:List.of("generate","forvalues","regress","summarize","tabulate","display","describe",
                                 "browse","capture","quietly","noisily","local","global","label","levelsof","bysort","duplicates","program")){
             int min=word.equals("generate")||word.equals("describe")?1:word.equals("forvalues")?4:
-                    Set.of("summarize","tabulate","display","global","browse","program").contains(word)?2:3;
+                    Set.of("summarize","tabulate","display","global","browse","program","label").contains(word)?2:3;
             for(int n=min;n<word.length();n++)ABBR.put(word.substring(0,n),word);
         }
+        // Short forms that Stata 19 accepts, for commands that change the data.
+        for(String word:List.of("append","merge","rename","count","assert","encode","decode"))
+            for(int n=Set.of("append","assert","encode").contains(word)?2:3;n<word.length();n++)ABBR.put(word.substring(0,n),word);
         COMMON.addAll(ABBR.keySet());
+        // Every command that Stata 19 lets us shorten, with the length of its shortest form, as unabcmd gives them.
+        String[] forms=("assert 2 beep 2 browse 2 bysort 3 capture 3 chelp 2 clist 2 cnreg 3 confirm 4 constraint 4 correlate 3 count 3 creturn 4 decode 3 display 2 doedit 3 edit 2 encode 2 ereturn 4 error 3 exit 1 flist 2 format 4 forvalues 4 generate 1 global 2 infile 3 input 3 insheet 4 inspect 3 list 1 local 3 logit 4 lookup 2 macro 2 matrix 3 mlogit 4 more 3 move 3 noisily 1 ologit 3 oneway 2 oprobit 3 outfile 2 outsheet 4 parse 3 plot 2 probit 4 program 2 proportion 4 query 1 quietly 3 regress 3 return 3 run 2 save 2 scalar 3 set 2 shell 2 sort 2 sreturn 4 summarize 2 tabulate 2 tempfile 7 tobit 3 tokenize 5 translate 5 type 2 use 1 version 4 which 4 while 2 window 3 xshell 3").split(" ");
+        for(int i=0;i<forms.length;i+=2)for(int n=Integer.parseInt(forms[i+1]);n<forms[i].length();n++)ABBR.putIfAbsent(forms[i].substring(0,n),forms[i]);
         HINTS.put("generate","generate [type] newvar = expression [if] [in] [, options]");
         HINTS.put("replace","replace varname = expression [if] [in] [, nopromote]");
         HINTS.put("summarize","summarize [varlist] [if] [in] [weight] [, detail | meanonly]");
@@ -58,6 +64,7 @@ final class Library {
         return root.resolve("DoAI");
     }
     static String lower(String x){return x.toLowerCase(Locale.ROOT);}
+    private static Set<String> known(){Set<String> s=new HashSet<>(COMMON);s.addAll(ABBR.keySet());return s;}
     static String command(String x){return ABBR.getOrDefault(lower(x),lower(x));}
     static final class Option {
         final int min;
@@ -72,7 +79,7 @@ final class Library {
     }
     final Map<String,Path> help=new HashMap<>();
     final Map<String,String> tag=new HashMap<>(),ado=new HashMap<>(),aliases=new HashMap<>(),community=new HashMap<>();
-    final Set<String> all=new HashSet<>(COMMON),commands=new HashSet<>(COMMON);
+    final Set<String> all=known(),commands=new HashSet<>(COMMON);
     final NavigableSet<String> topics=new TreeSet<>(),suggested=new TreeSet<>();
     private final ConcurrentHashMap<String,Map<String,Option>> optCache=new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String,String> typos=new ConcurrentHashMap<>();

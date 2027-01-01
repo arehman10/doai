@@ -192,6 +192,7 @@ public final class Tests {
         Path source=Files.writeString(sample.resolve("test.do"),"ssc install zxexample\nzxexample\nzxexample\n");
         var items=Checks.analyze(db,Document.file(source));
         equal(items.size(),1);equal(items.get(0).code,"BUNDLED");
+        CommandTests.lookupReport(root,Document.file(source),items,"zxexample");
         var engine=new Checks.Engine();
         var before=engine.check(db,draft("replace x=1 if inlist(k,1,2)\nreplace x=2 if inlist(k,2,3)"));
         equal(before.get(0).code,"OVERLAP");
@@ -207,8 +208,13 @@ public final class Tests {
             expect(tutorial.lines().noneMatch(s->s.stripLeading().matches("(?i)frames?\\b.*")),"Tutorial does not require frames");
             expect(tutorial.contains("\npreserve\nclear\nset obs 12\n"),"Preserve before replacing data");
             expect(tutorial.indexOf("\nrestore\n")>tutorial.indexOf("Checks passed for"),"Restore after the last computed result");
+            expect(tutorial.contains("\ntempname price_puzzle\nprogram define `price_puzzle'\n    version 17\n"),"Give the exercise a temporary program name");
+            expect(tutorial.contains("    count if expensive = 1\nend\nprogram drop `price_puzzle'\n"),"Drop the exercise before the worked examples");
+            equal(tutorial.split("`price_puzzle'",-1).length,3); // Definition and cleanup, never a call.
             var rows=result(tutorial);
             equal(rows.size(),2);equal(rows.get(0).line,8);equal(rows.get(1).line,10);
+            equal(rows.get(0).code,"MISS");equal(rows.get(0).level,Finding.Level.WARNING);
+            equal(rows.get(1).code,"EQ");equal(rows.get(1).level,Finding.Level.ERROR);
             int cursor=tutorial.indexOf("    \n    count")+4;
             expect(cursor>=4,"Tutorial insertion point");
             equal(Predict.get(db,draft(tutorial).at(cursor,cursor)),"tabulate expensive, missing");
@@ -219,6 +225,11 @@ public final class Tests {
                 "replace days = .  if days < 0\nreplace days = .d if days == -7");
             expect(result(switched).stream().anyMatch(f->f.code.equals("CODEORDER")),"Order exercise");
         }
+    }
+    private static long clock=1_700_000_000_000L;
+    /** Two texts of the same length, written in the same tick of the clock, look like one file. So each one gets a time of its own. */
+    static void rewrite(Path file,String text)throws Exception{
+        Files.setLastModifiedTime(Files.writeString(file,text),java.nio.file.attribute.FileTime.fromMillis(clock+=1000));
     }
     static void batch(Path tmp)throws Exception{
         Path project=Files.createDirectory(tmp.resolve("project"));
@@ -293,6 +304,7 @@ public final class Tests {
             if(List.of(args).contains("bench")){
                 bench(db,1000,false);bench(db,10000,false);bench(db,10000,true);
             }
+            expect(Checks.failed.get()==0,"Internal errors after the selected groups and benchmarks "+Checks.failed.get());
             System.out.println("DoAI tests passed    "+n+" assertions"+(only.isEmpty()?"":"    "+String.join(" ",only)));
         }finally{
             try(var walk=Files.walk(root)){

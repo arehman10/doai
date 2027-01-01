@@ -210,11 +210,26 @@ final class Provider {
         try{
             folder=Files.createTempDirectory("doai-models-");
             var out=run(exe,List.of("debug","models","--bundled"),folder,new Cancellation(),"",8,null);
-            if(out.exit==0)for(Object item:list(object(out.out).get("models"))){
-                var m=map(item);String id=str(m.get("slug"));
-                if("list".equals(m.get("visibility"))&&MODEL.matcher(id).matches()&&!options.contains(id))options.add(id);
-            }
+            if(out.exit==0)usual=catalogue(object(out.out),options);
         }catch(Exception ignored){}finally{if(folder!=null)cleanDirectory(folder);}
         return options;
+    }
+    private static volatile String usual="";
+    /** Add the models that Codex offers. The result is the one it takes when none is chosen: the first by priority. */
+    static String catalogue(Map<String,Object> data,List<String> options){
+        String first="";long best=Long.MAX_VALUE;
+        for(Object item:list(data.get("models"))){
+            var m=map(item);String id=str(m.get("slug"));
+            if(!"list".equals(m.get("visibility"))||!MODEL.matcher(id).matches())continue;
+            if(!options.contains(id))options.add(id);
+            if(m.get("priority") instanceof Long&&(long)m.get("priority")<best){best=(long)m.get("priority");first=id;}
+        }
+        return first;
+    }
+    /** Codex does not say which model answered, so say what is known and no more. */
+    static String unreported(String p,String requested){
+        if(!DEFAULT.equals(requested))return "Requested "+requested;
+        String known=p.equals("codex")?usual:"";
+        return known.isEmpty()?"Client default · model unreported":title(p)+" default, normally "+known;
     }
 }
