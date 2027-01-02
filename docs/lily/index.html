@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="Lily follows one warning from a Stata do-file to the Checks panel in this short tour of DoAI.">
+<meta property="og:title" content="Inside DoAI · Narrated by Lily">
+<meta property="og:description" content="See how DoAI catches a missing value that can change your results in Stata.">
+<meta property="og:image" content="https://arehman10.github.io/doai/lily/cover.png">
+<link rel="icon" href="data:,">
+<title>Inside DoAI · Narrated by Lily</title>
+<style>
+:root{--ink:#153531;--muted:#516762;--teal:#086957;--paper:#f6f9f8;--line:#d0dfda;--tint:#e3f1ea}
+@media(prefers-color-scheme:dark){:root{--ink:#f0f7f4;--muted:#acc2bd;--teal:#85e4c3;--paper:#0d1e1e;--line:#2b4742;--tint:#183832}}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:var(--paper);font:17px/1.5 "Segoe UI",system-ui,sans-serif}
+main{max-width:1052px;margin:auto;padding:0 clamp(16px,3vw,32px) 44px}
+nav,.links{display:flex;justify-content:space-between;align-items:center;gap:8px 18px;flex-wrap:wrap;font-size:.9rem}
+nav{padding:18px 0;border-bottom:1px solid var(--line)}
+nav a:first-child{font-weight:700}
+a{color:var(--teal);text-underline-offset:3px;text-decoration-thickness:1px}
+a:hover{text-decoration-thickness:2px}
+:focus-visible{outline:3px solid #d89d35;outline-offset:3px}
+h1{font-size:clamp(2rem,4vw,2.65rem);letter-spacing:-.035em;line-height:1.1;margin:22px 0 6px}
+p{margin:0 0 16px;color:var(--muted)}
+video{display:block;background:#061b17;width:100%;height:auto;aspect-ratio:16/9;border-radius:10px;scroll-margin:12px;max-height:74vh;object-fit:contain}
+.links{margin:13px 0 24px}
+h2{font-size:1.18rem;margin:0 0 10px}
+ol{margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:0 30px;list-style:none;font-size:.96rem}
+li{border-top:1px solid var(--line)}
+li a{display:flex;gap:14px;padding:12px 6px;color:inherit;text-decoration:none}
+li a:hover,li a[aria-current]{background:var(--tint)}
+li span{font-weight:650;font-variant-numeric:tabular-nums;color:var(--teal);min-width:2.3em}
+@media(max-width:680px){ol{grid-template-columns:1fr}nav{font-size:.85rem}p{font-size:.95rem}}
+</style>
+</head>
+<body>
+<main>
+<nav aria-label="More about DoAI">
+<a href="https://github.com/arehman10/doai#readme">DoAI for Stata</a>
+<a href="../">Quick demo · 1:44</a>
+</nav>
+<h1>Inside DoAI</h1>
+<p>Narrated by Lily · 9 min 52 sec · Filmed with DoAI 1.1.0</p>
+<video id="film" width="1280" height="720" preload="metadata" controls playsinline poster="cover.png" aria-label="Inside DoAI, narrated by Lily">
+  <source src="inside-doai.mp4" type="video/mp4">
+  <a href="inside-doai.mp4">Open the video</a>
+</video>
+<div class="links">
+<a href="https://github.com/arehman10/doai#install-doai">Install DoAI in Stata</a>
+<a href="https://github.com/arehman10/doai/releases/download/v1.2.0/Inside-DoAI-Lily-HD.mp4">Download the original video (1080p, 1.17 GB)</a>
+</div>
+<h2>Jump to a chapter</h2>
+<ol>
+    <li><a href="inside-doai.mp4#t=0"><span>0:00</span>Meet DoAI</a></li>
+    <li><a href="inside-doai.mp4#t=76.458"><span>1:16</span>What happens when you type doai</a></li>
+    <li><a href="inside-doai.mp4#t=112.583"><span>1:52</span>How Stata talks to Java</a></li>
+    <li><a href="inside-doai.mp4#t=174.083"><span>2:54</span>How DoAI starts</a></li>
+    <li><a href="inside-doai.mp4#t=242.917"><span>4:02</span>How DoAI reads your code</a></li>
+    <li><a href="inside-doai.mp4#t=310.167"><span>5:10</span>Why a missing value triggers a warning</a></li>
+    <li><a href="inside-doai.mp4#t=375.958"><span>6:15</span>How the warning reaches the editor</a></li>
+    <li><a href="inside-doai.mp4#t=459"><span>7:39</span>What the AI sees</a></li>
+    <li><a href="inside-doai.mp4#t=527.083"><span>8:47</span>How it all fits together</a></li>
+</ol>
+</main>
+<script>
+const film=document.getElementById('film');
+const chapters=Array.from(document.querySelectorAll('ol a'));
+const times=chapters.map(link=>Number(link.hash.slice(3)));
+chapters.forEach((link,index)=>{
+  link.addEventListener('click',event=>{
+    if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||event.button!==0)return;
+    event.preventDefault();
+    film.currentTime=times[index];
+    film.play().catch(()=>film.focus());
+    film.scrollIntoView({block:'nearest'});
+  });
+});
+film.addEventListener('timeupdate',()=>{
+  chapters.forEach((link,i)=>{
+    if(film.currentTime>=times[i] && (i+1===times.length||film.currentTime<times[i+1]))link.setAttribute('aria-current','true');
+    else link.removeAttribute('aria-current');
+  });
+});
+</script>
+</body>
+</html>
