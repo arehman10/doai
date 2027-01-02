@@ -16,9 +16,9 @@ You need Stata 17 or later with Java 11 or later. Type `java query` to check you
 
 ## Watch DoAI in action
 
-| [**Inside DoAI, narrated by Lily**](https://arehman10.github.io/doai/lily/) | [**Quick demo in Stata**](https://arehman10.github.io/doai/) |
+| [**▶ Inside DoAI, narrated by Lily**](https://arehman10.github.io/doai/lily/) | [**▶ Quick demo in Stata**](https://arehman10.github.io/doai/) |
 | :--- | :--- |
-| [![Watch Lily explain how DoAI spots a missing value in a comparison](docs/lily/cover.png)](https://arehman10.github.io/doai/lily/) | [![Watch DoAI flag mistakes in Stata’s Do-file Editor](docs/doai-demo.jpg)](https://arehman10.github.io/doai/) |
+| [<img src="docs/lily/cover.png" alt="Watch Lily explain how DoAI spots a missing value in a comparison" width="640">](https://arehman10.github.io/doai/lily/) | [<img src="docs/doai-demo.jpg" alt="Watch DoAI flag mistakes in Stata’s Do-file Editor" width="640">](https://arehman10.github.io/doai/) |
 | 9 min 52 sec · With sound · Shows 1.1.0 | 1 min 44 sec · Silent · Shows 1.0.0 |
 
 ## Try the practice file
