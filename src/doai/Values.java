@@ -3751,6 +3751,25 @@ void take(State x){d=x.d;macros=x.macros;scalars=x.scalars;results=x.results;fil
         }
         proved=new HashSet<>(proven(v,s.d));if(!countOf.isEmpty())for(Expression e:tests)proved.addAll(proven(v.with(e,true),s.d));
         String command=it.syntax().command;
+        // A field supplied by input is a local write, but its numeric rows
+        // can show an actual gap. Bind that fact to the column's current
+        // values, never just its name in a previous dataset.
+        boolean filter=command.equals("drop")&&!enteredGaps.isEmpty();
+        if(s.d.closed&&s.d.n.hi>0&&(filter||command.equals("generate")&&it.key.indexOf('|')>=0)){
+            for(String name:t){
+                Val x=s.d.val(name);
+                if(x==null||x.vague||x.faint||x.range.text())continue;
+                Integer rows=enteredGaps.get(x.born);
+                if(rows!=null){
+                    // A previous selection can eliminate the last missing row.
+                    if(!s.d.n.point()||s.d.n.lo!=rows)continue;
+                }else if(filter||!partialFlag(x))continue;
+                if(v.miss(name)<=Range.RARE)continue;
+                Range r=x.range;
+                boolean bit=!r.empty()&&r.whole&&r.lo>=0&&r.hi<=1;
+                out.merge((filter?"entered gap ":"flag gap ")+name,bit?Range.NEVER:Range.VOID,Math::max);
+            }
+        }
         boolean lists=(!anyCode||openLists)&&letters.length()>0&&tests.size()==1
             &&!s.d.closed&&!s.d.ours&&!s.d.simple
             &&(command.equals("generate")||command.equals("count")||command.equals("keep")||command.equals("drop"));
@@ -7953,6 +7972,7 @@ boolean met=q.where!=null&&!q.range&&!weighted&&miss==Range.NEVER&&levelled(q.wh
             &&(m.group(1)==null||Set.of("byte","int","long","float","double").contains(kind))
             &&d.closed&&!d.vars.containsKey(name)&&i>=0&&i<items.size()&&plainStep(i)
             &&name.equals(items.get(i).syntax().variable)&&!items.get(i).syntax().macro;
+        boolean newFloat=kind.equals("float")&&m.group(1)!=null&&!d.vars.containsKey(name);
         shade(name,s);put(name,r,e,code,q,v,w,s,true,kind);Val made0=d.vars.get(name);made0.col=c0;made0.stood=st;made0.nought=!kin(e,d,0);
         if(periodic&&made0.made!=null&&made0.made.value==e&&made0.made.given==null)
             notePeriod(i,d,made0,e);
@@ -8007,6 +8027,10 @@ boolean met=q.where!=null&&!q.range&&!weighted&&miss==Range.NEVER&&levelled(q.wh
             &&q.where==null&&originalWhere==null&&source==0&&by.isEmpty()
             &&i>=0&&i<items.size()&&!kind.startsWith("str")&&plainStep(i)&&d.closed
             &&name.equals(items.get(i).syntax().variable)&&!items.get(i).syntax().macro;
+        if(eligible&&newFloat&&c!=null){
+            int loss=StorageCreation.floatWrite(items,i,d,c,this::recorded);
+            if(loss>Range.OPEN)seen.computeIfAbsent(i,k->new HashMap<>()).merge("float integer loss",loss,Math::max);
+        }
         if(c==null&&eligible)exceptionalConversion(d,d.vars.get(name),e,i,kind,m.group(1)==null);
         if(c!=null){
             Val x=d.vars.get(name).copy();
@@ -13070,6 +13094,17 @@ boolean met=q.where!=null&&!q.range&&!weighted&&miss==Range.NEVER&&levelled(q.wh
         seen.computeIfAbsent(i,k->new HashMap<>()).merge("entered operand "+match.group(1),token,
             (a,b)->a.equals(b)?a:Range.OPEN);
     }
+    private final Map<Long,Integer> enteredGaps=new HashMap<>();
+    /** A conditional write or an explicit missing branch can leave a
+     * numeric indicator unknown even in a locally constructed dataset. */
+    private static boolean partialFlag(Val x){
+        if(x.range.miss<=Range.RARE)return false;
+        if(x.range.empty())return true;
+        if(x.made==null)return false;
+        Expression e=x.made.value;
+        return x.made.given!=null||e!=null&&(e.kind==Kind.MISSING
+            ||e.kind==Kind.CALL&&e.text.equals("cond")&&e.parts.stream().anyMatch(p->p.kind==Kind.MISSING));
+    }
     /** The rows after input. */
     private void typed(int i,State s){
         Checks.Item it=items.get(i);String text=block(i);
@@ -13129,6 +13164,7 @@ boolean met=q.where!=null&&!q.range&&!weighted&&miss==Range.NEVER&&levelled(q.wh
                 if(gap)emptied.add(names.get(k));
                 Range r=lo>hi?Range.NONE:Range.of(lo,hi);if(whole&&lo<=hi)r=r.wholes();boolean zero=false;for(double x:c)zero|=x==0;if(!zero&&lo<=hi)r=r.filled(true);y=new Val(r.miss(gap||!fits?Range.OPEN:Range.NEVER));
                 y.plain=!coded&&fits;
+                if(none&&gap&&enteredGaps.size()<512)enteredGaps.put(y.born,n);
                 // Complete numeric inputs already have exact cells. Retain
                 // provenance of measured extrema on small inputs with gaps.
                 if(none&&fits&&gap&&lo<=hi&&n<=256&&measuredInputs.size()<256)measuredInputs.add(y.born);

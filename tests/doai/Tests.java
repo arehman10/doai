@@ -258,7 +258,14 @@ public final class Tests {
         try{new Scan(project,report,tmp.resolve("absent"),db).run();throw new AssertionError("Stopped check");}catch(java.io.IOException expected){n++;}
         expect(!Files.exists(report),"no partial report");
         try{new Scan(project,tmp.resolve("bad.txt"),null,db).run();throw new AssertionError("Extension");}catch(java.io.IOException expected){n++;}
-        Scan one=new Scan(file,null,null,db);one.run();equal(one.errors,2L);equal(one.files,1L);
+        Scan one=new Scan(file,null,null,db);String reportOne=one.run();equal(one.errors,2L);equal(one.files,1L);
+        expect(reportOne.contains("1 file checked")&&reportOne.contains("2 errors,"),reportOne);
+        Path single=tmp.resolve("one-line.do");
+        Files.writeString(single,"count if amount = 4");
+        String singleReport=new Scan(single,null,null,db).run();
+        expect(singleReport.contains("1 file checked  |  1 line  |  0 skipped"),singleReport);
+        expect(singleReport.contains("1 error, 0 warnings, 0 notes"),singleReport);
+        equal(Finding.summary(0,1,1),"0 errors, 1 warning, 1 note");
     }
     static void bench(Library lib,int size,boolean assignments){
         StringBuilder b=new StringBuilder(32*size);
@@ -285,6 +292,8 @@ public final class Tests {
         all.put("commands",()->CommandTests.run(root));all.put("tutorial",Tests::tutorial);all.put("batch",()->batch(root));
         all.put("project",()->ProjectTests.run(root));all.put("agent",()->AgentTests.run(root));
         all.put("reply",ReplyTests::run);all.put("release",()->ReleaseTests.run(root));
+        all.put("types",TypePatternTests::run);all.put("delimiters",DelimiterTests::run);
+        all.put("copies",CopyStorageTests::run);all.put("cohorts",CohortTests::run);
         return all;
     }
     static Set<String> names(){return groups(Path.of(".")).keySet();}

@@ -711,7 +711,7 @@ final class Checks {
             item.previousWrite=item.afterLimit?SKIPPED_COMMAND:previous;
             previous=at;
             if(out.size()>=50000){note(item.pos,item.pos+1,"LIMIT","Many findings","The lines from here on were not checked. Fix the first 50,000 findings and check again.","");break;}
-            if(item.foreign)strings.reset();
+            if(item.foreign)strings.block(item,blocks.size(),program>=0);
             if(item.foreign){openInput(item);commands.input(item.key);origin.block(item.key);guards.block(doc.text.substring(item.pos,item.blockEnd(at+1<items.size()?items.get(at+1).pos:doc.text.length())),doc.line(item.pos));conditions.clear();conditions.unsure();silent.clear();order.clear();continue;}
             if(starred(item)){previous=-1;continue;}
             int first=out.size();
@@ -732,6 +732,8 @@ final class Checks {
                 if(first<out.size()&&(p.command.equals("generate")||p.command.equals("replace")))
                     for(int j=first;j<out.size();j++)if(out.get(j).code.equals("MISS"))
                         out.set(j,GuardAdvice.refine(this,doc,item,out.get(j)));
+                if(!skipped&&p.command.equals("generate")&&p.body.indexOf('|')>=0)
+                    GuardAdvice.indicator(this,doc,item,out,first);
                 if(inputBlock>=0&&(!p.command.equals("count")||p.macro||p.braces
                     ||!p.head.isEmpty()&&!STARTS.matcher(p.head).matches()))inputBlock=-1;
                 // A line for another frame repairs nothing here.
@@ -884,39 +886,103 @@ final class Checks {
     private int commentSemi=-1;
     private static final String SIMPLE_START="^\\s*+(?:"+SIMPLE_PREFIX+"(?:\\s*+:\\s*+|\\s++))*+";
     private static final Pattern WRITE_TAIL=rx("\\s++"+TYPE+NAME+"\\s*+=(?!=)"),ROW_FILTER=rx("\\s(?:if|in)\\b");
-    private static final Pattern QUALIFIED_COUNT=rx(SIMPLE_START+"\\w++\\s++(?:if(?:\\s++\\S|(?=[(!~]))|in\\s++[-+0-9lf])");
+    private static final Pattern QUALIFIED_COUNT=rx("if(?:\\s++\\S|(?=[(!~]))|in\\s++[-+0-9lf]");
+    private static final Pattern PLAIN_LIST=Pattern.compile("[\\p{L}\\p{M}\\p{N}_?*\\s-]++");
     private static final Set<String> ASSIGNMENTS=Set.of("generate","replace","scalar","egen");
     private static final Set<String> CLOSED_COMMAND=Set.of("count","assert","clear","set","preserve","restore");
-    private static final Set<String> OPEN_TEXT=Set.of("","local","global","file","note","notes","char","label");
+    private static final Set<String> OPEN_TEXT=Set.of("local","global","file","note","notes","char","label");
     private static final Set<String> NEXT_COMMAND=Set.of("count","assert","drop","keep","sort","gsort","display",
         "clear","set","list","summarize","regress","save","use","preserve","restore","rename","recode","label","tabulate");
-    private static String commandStart(CharSequence text){
+    private static final Set<String> LIST_COMMANDS=Set.of("drop","keep","sort","gsort","order","isid","list",
+        "summarize","tabulate","regress","describe","browse","codebook");
+    private static final class Start {
+        final String command,word;
+        final int argument;
+        Start(String command,String word,int argument){
+            this.command=command;this.word=word;this.argument=argument;
+        }
+    }
+    private static Start commandStart(CharSequence text){
         // A long or unresolved prefix is insufficient evidence of a new command.
         int end=Math.min(text.length(),1024),off=0;
         while(off<end&&Character.isWhitespace(text.charAt(off)))off++;
         Matcher pre=PREFIX.matcher(text);
         while(off<end&&pre.region(off,end).lookingAt())off=pre.end();
         Matcher word=WORD.matcher(text).region(off,end);
-        if(!word.find()||word.end()==end&&end<text.length())return "";
+        if(!word.find()||word.end()==end&&end<text.length())return null;
         String command=Library.command(word.group(1));
         if(ASSIGNMENTS.contains(command)&&!WRITE_TAIL.matcher(text).region(word.end(),end).lookingAt()){
             // A duplicated command can obscure an otherwise clear assignment.
             CommandChecks.Repeat r=CommandChecks.repeat(text.subSequence(off,end).toString(),word.group(1),command);
-            if(r==null||!r.certain||!WRITE_TAIL.matcher(text).region(off+r.offset+r.token.length(),end).lookingAt())return "";
+            if(r==null||!r.certain||!WRITE_TAIL.matcher(text).region(off+r.offset+r.token.length(),end).lookingAt())return null;
         }
-        return command;
+        int arg=word.end();
+        while(arg<end&&Character.isWhitespace(text.charAt(arg)))arg++;
+        return new Start(command,word.group(1),arg<end?arg:-1);
     }
+    /** A name by itself, an option or an operator after a name is weak evidence. */
+    private static boolean hasOperand(Start head,CharSequence text,boolean list){
+        if(head.argument<0)return false;
+        char first=text.charAt(head.argument);
+        if(head.command.equals("display"))
+            return Character.isLetterOrDigit(first)||"_~%(.`$".indexOf(first)>=0;
+        return Character.isLetter(first)||"_`$".indexOf(first)>=0||list&&(first=='*'||first=='?');
+    }
+    /** A trailing * can finish a variable pattern. Never infer that from
+     * multiplication in a filter, an option or an assignment. */
+    private boolean wildcardList(){
+        if(stmt.length()>1024)return false;
+        Start head=commandStart(stmt);
+        return head!=null&&head.argument>=0&&LIST_COMMANDS.contains(head.command)
+            &&!ROW_FILTER.matcher(stmt).find()&&PLAIN_LIST.matcher(stmt).region(head.argument,stmt.length()).matches();
+    }
+    /** Only an apparent terminator is evidence of a break in a legal list.
+     * Ignore explicit continuations, quoted examples and punctuation in a URL. */
+    private static int commentMarker(String line,int slash){
+        if(line.startsWith("///",slash))return -1;
+        int start=slash+2,end=line.length();
+        while(end>start&&Character.isWhitespace(line.charAt(end-1)))end--;
+        boolean quote=false,url=false;
+        for(int i=start;i<end;i++){
+            char c=line.charAt(i);
+            if(c=='"')quote=!quote;
+            if(quote)continue;
+            if(Character.isWhitespace(c))url=false;
+            else if(c==':'&&line.startsWith("://",i))url=true;
+            else if(c==';'&&!url&&(i==start||i+1==end||Character.isWhitespace(line.charAt(i-1))))return i;
+        }
+        return -1;
+    }
+    /** Recover definite command boundaries for later checks. When the text
+     * can be one legal list or display, warn but keep Stata's actual parse. */
     private boolean separateCommand(String text){
-        String next=commandStart(text);
-        boolean assignment=ASSIGNMENTS.contains(next);
-        if(!assignment&&!NEXT_COMMAND.contains(next))return false;
-        String prior=commandStart(stmt);
-        if(assignment)return !OPEN_TEXT.contains(prior);
-        // A bare count can be a variable in a continued display expression.
-        if(prior.equals("display")&&next.equals("count"))
-            return QUALIFIED_COUNT.matcher(text).region(0,Math.min(text.length(),1024)).find();
-        return ASSIGNMENTS.contains(prior)||CLOSED_COMMAND.contains(prior)
-            ||(prior.equals("drop")||prior.equals("keep"))&&ROW_FILTER.matcher(stmt).region(0,Math.min(1024,stmt.length())).find();
+        Start next=commandStart(text);
+        if(next==null)return false;
+        String cmd=next.command;
+        boolean assignment=ASSIGNMENTS.contains(cmd);
+        if(!assignment&&!NEXT_COMMAND.contains(cmd)&&!LIST_COMMANDS.contains(cmd))return false;
+        Start prior=commandStart(stmt);
+        if(prior==null)return false;
+        String before=prior.command;
+        if(assignment)return !OPEN_TEXT.contains(before);
+        if(ASSIGNMENTS.contains(before)||CLOSED_COMMAND.contains(before)
+            ||(before.equals("drop")||before.equals("keep"))&&ROW_FILTER.matcher(stmt).region(0,Math.min(1024,stmt.length())).find())
+            return true;
+        boolean display=before.equals("display");
+        if(!display&&!LIST_COMMANDS.contains(before))return false;
+        boolean count=cmd.equals("count")&&next.argument>=0
+            &&QUALIFIED_COUNT.matcher(text).region(next.argument,Math.min(text.length(),1024)).lookingAt();
+        if(display&&count)return true;
+        boolean call=(LIST_COMMANDS.contains(cmd)||cmd.equals("display"))&&next.word.length()>=2&&hasOperand(next,text,!display);
+        if(!(count||call)||!hasOperand(prior,stmt,!display))return false;
+        String why=display?"The word "+next.word+" can become part of the display expression.":
+            "This can be a valid variable list. "+(before.equals("drop")?
+                "If "+next.word+" names a variable, this command can drop it too.":
+                "Check whether "+next.word+" is meant to be a variable name.");
+        warn(commentSemi,commentSemi+1,"DELIM","Check where this command ends",
+            "Stata ignores this semicolon after // and reads line "+scanned+" as part of the same command. "+why+
+            " If you intended two commands, move the semicolon before //.","");
+        return false;
     }
     private void commentDelimiter(int pos){
         warn(pos,pos+1,"DELIM","Semicolon inside a // comment","Stata ignores this semicolon. To end the command here, put the semicolon before //.","");
@@ -1170,7 +1236,7 @@ final class Checks {
             if(statementStart<0)statement(pos,raw,n);else {push(pos,raw);flush();}
             if(!trimmed.isEmpty())continuation=-1;return;
         }
-        boolean quote=multilineQuote,more=false;int nested=nestedQuote,from=0,qpos=0,maskedSemi=-1;
+        boolean quote=multilineQuote,more=false,endsStar=false;int nested=nestedQuote,from=0,qpos=0,maskedSemi=-1;
         char[] safe=raw.toCharArray();
         boolean started=statementStart>=0;
         for(int i=0;i<safe.length;i++){
@@ -1218,7 +1284,10 @@ final class Checks {
                     while(last>=from&&Character.isWhitespace(safe[last]))last--;
                     boolean qualifier=last>from&&(last==from+1||Character.isWhitespace(safe[last-2]))
                         &&(raw.regionMatches(true,last-1,"if",0,2)||raw.regionMatches(true,last-1,"in",0,2));
-                    if(last>=from&&!qualifier&&"=+-*/^&|!<>,([:".indexOf(safe[last])<0)maskedSemi=pos+raw.lastIndexOf(';');
+                    if(last>=from&&!qualifier&&"=+-/^&|!<>,([:".indexOf(safe[last])<0){
+                        int mark=commentMarker(raw,i);
+                        if(mark>=0){maskedSemi=pos+mark;endsStar=safe[last]=='*';}
+                    }
                 }
                 more=!semi&&raw.startsWith("///",i);if(more&&(statementStart>=0||!raw.substring(0,i).isBlank()))continuation=pos+i;
                 Arrays.fill(safe,i,safe.length,' ');break;
@@ -1248,7 +1317,7 @@ final class Checks {
         }
         if((quote||nested>0)&&!semi&&!(nested==0&&statementStart<0&&qpos>0&&raw.indexOf("//",qpos)<0&&raw.indexOf("/*",qpos)<0&&FREE.matcher(raw.substring(0,qpos)).matches()&&(!raw.substring(qpos+1).isBlank()||!FIGURES.matcher(raw.substring(0,qpos)).matches())))warn(pos+qpos,pos+raw.length(),"QUOTE","Check the closing quote","A string reaches the end of this line. Verify the closing quote.","");
         push(pos+from,new String(safe,from,safe.length-from));
-        if(maskedSemi>=0)commentSemi=maskedSemi;
+        if(maskedSemi>=0&&(!endsStar||wildcardList()))commentSemi=maskedSemi;
         if(!more&&!trimmed.isEmpty())continuation=-1;
         if(!semi&&!more&&comments.isEmpty())flush();
     }

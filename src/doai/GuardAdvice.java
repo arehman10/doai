@@ -852,6 +852,67 @@ final class GuardAdvice {
             "An unassigned flag is left out of its mean. Select only positives with if "+a.target+"==1.";
         return change(f,"Only if "+exempt+" should not admit missing "+input,detail,f.fix);
     }
+    /** In a cutoff OR a flag, a missing flag takes the second branch.
+     * Repeating that bare flag in an if qualifier would also admit the row.
+     * Revisit this even when a qualifier has removed the cutoff warning. */
+    static void indicator(Checks c,Document doc,Checks.Item item,java.util.List<Finding> out,int first){
+        Checks.Parsed p=plain(c,0);
+        Guards.Assignment a=assignment(p);
+        if(a==null||item.inProgram||a.type.startsWith("str"))return;
+        Expression rhs=a.result(),where=a.where();
+        if(rhs.kind!=OR||rhs.parts.size()!=2)return;
+        Expression cut=rhs.parts.get(0),other=rhs.parts.get(1);
+        if(!high(cut)){Expression swap=other;other=cut;cut=swap;}
+        if(!high(cut))return;
+        String score=field(cut);
+        boolean bare=other.kind==NAME;
+        if(!bare&&(other.kind!=COMPARE||!other.text.equals("==")
+            ||other.parts.get(0).kind!=NAME||!number(other.parts.get(1),1)))return;
+        String flag=bare?other.text:other.parts.get(0).text;
+        if(flag.equals(score)||flag.equals(a.target)||flag.startsWith("_")
+            ||where!=null&&where.decides(flag,false,c.guards.own))return;
+        Expression gate=null;
+        if(where!=null&&where.kind==OR&&where.parts.size()==2){
+            for(int i=0;i<2;i++){
+                Expression part=where.parts.get(i);
+                if(part.kind==NOT&&missing(part.parts.get(0),score))gate=where.parts.get(1-i);
+            }
+        }
+        boolean repeated=gate!=null&&name(gate,flag);
+        if(!bare&&!repeated)return;
+        int base=item.pos+p.skip+a.from,existing=-1;
+        for(int j=first;j<out.size();j++){
+            Finding f=out.get(j);
+            if(!f.code.equals("MISS")||existing>=0||f.start>base+cut.from||f.end<base+cut.to)return;
+            existing=j;
+        }
+        int seen=c.unknown("flag gap "+flag);
+        if(seen>Range.VOID){
+            if(existing<0&&!repeated||!c.origin.raw(flag)||c.guards.likely.test(flag)
+                ||c.unknown(flag)<=Range.RARE||c.guards.named(flag)&&!c.column(flag))return;
+        }
+        // Replace the entire expression and qualifier together only on a
+        // plain line with no other eligibility restriction or masked text.
+        int start=base+rhs.open,end=base+(where==null?rhs.shut:a.at()+where.shut);
+        boolean bit=seen==Range.NEVER||!bare;
+        boolean whole=where==null||repeated||gate!=null&&gate.kind==COMPARE&&gate.text.equals("==")
+            &&name(gate.parts.get(0),flag)&&number(gate.parts.get(1),1);
+        String fix="",yes=flag+"==1",known="!missing("+score+")";
+        if(bit&&whole&&end<=doc.text.length()&&doc.line(start)==doc.line(end-1)
+            &&doc.text.regionMatches(base,a.value,0,end-base)){
+            String test=a.value.substring(cut.open,cut.shut);
+            fix=(cut.from<other.from?test+" | "+yes:yes+" | "+test)+" if "+yes+" | "+known;
+        }
+        String detail="Stata treats "+flag+" alone as true for every nonzero value, including . and .a through .z. "+
+            "If 1 confirms the override, use "+yes+" in the test"+(whole?" and in the qualifier":"")+". "+
+            (bit?"":"If any recorded nonzero value qualifies, use !missing("+flag+") & "+flag+"!=0 in both places. ")+
+            (whole?"With a 0/1 flag, if "+yes+" | "+known+" keeps confirmed overrides and leaves "+a.target+
+                " missing for other rows without "+score+". Coding them as zero changes the denominator. ":
+                "Keep the existing row restriction. Check whether a missing "+score+" should qualify when there is no override. ")+
+            "Select positives with if "+a.target+"==1.";
+        if(existing>=0)out.remove(existing);
+        c.warn(start,end,existing>=0?"MISS":"BARE","A missing "+flag+" counts as true",detail,fix);
+    }
     static Finding refine(Checks c,Document doc,Checks.Item item,Finding f){
         Checks.Parsed p=plain(c,0);
         Guards.Assignment a=assignment(p);

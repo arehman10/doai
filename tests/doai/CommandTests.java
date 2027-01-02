@@ -27,8 +27,8 @@ final class CommandTests {
         Finding f=mark(code,"UNKNOWN",WARNING,word,1,"");
         expect(f.detail.contains("program list "+word+" separately")&&f.detail.contains("which "+word+" "),f.detail);
     }
-    static void lookupReport(Path dir,Document document,List<Finding> rows,String command)throws Exception{
-        Path reply=dir.resolve("lookup-"+command+".txt");
+    private static String report(Path dir,Document document,List<Finding> rows,String name)throws Exception{
+        Path reply=dir.resolve("lookup-"+name+".txt");
         ByteArrayOutputStream message=new ByteArrayOutputStream();
         try(DataOutputStream out=new DataOutputStream(message)){
             for(String field:List.of("doai/3","check","","","",reply.toString(),dir.toString(),"19","","","","","",""))
@@ -36,7 +36,10 @@ final class CommandTests {
         }
         Main.Request request=new Main.Request(new DataInputStream(new ByteArrayInputStream(message.toByteArray())));
         request.result(document,rows,0,false,1);
-        String answer=Files.readString(reply);
+        return Files.readString(reply);
+    }
+    static void lookupReport(Path dir,Document document,List<Finding> rows,String command)throws Exception{
+        String answer=report(dir,document,rows,command);
         expect(answer.contains("program list "+command+" separately")&&answer.contains("which "+command+" ")
                &&!answer.contains("Suggestion"),answer);
         equal(rows.get(0).fix,"");
@@ -85,6 +88,12 @@ final class CommandTests {
             db=new Library(List.of(),"17",Map.of("forms",List.of("est","ren","pr","su","reg","li","clonevar","xtreg","pv"),
                 "packages",Map.of("exttoy",List.of("external example"))));
             prefixContext();
+            String mask="version 17\ngen byte good = regexm(area,\"^[A-D]{2}[0-9]{3}$\")";
+            String detail=report(tmp,draft(mask),result(mask),"legacy-mask");
+            expect(detail.contains("[A-D][A-D]")&&detail.contains("[0-9][0-9][0-9]"),detail);
+            String solo="count if fee = 3";
+            String shortReport=report(tmp,draft(solo),result(solo),"single");
+            expect(shortReport.contains("1 line  |  1 error, 0 warnings, 0 notes"),shortReport);
             Finding b=mark("br br","REPEAT",WARNING,"br",1,"");
             equal(b.start,3);expect(b.detail.contains("variable"),"Explain ambiguous varlist");
             // A word in a varlist can name or abbreviate a field. Preserve the outcome and explicit selection.

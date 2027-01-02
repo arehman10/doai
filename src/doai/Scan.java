@@ -317,8 +317,8 @@ final class Scan {
         if(extended>0)log.append("\nProject findings    ").append(extended).append(extended>25?"    First 25 shown. Use saving() for the rest.":"")
             .append('\n').append(alerts);
         if(output!=null)log.append("CSV saved to ").append(clean(output.toString())).append('\n');
-        return "DoAI  |  "+files+" files checked  |  "+lines+" lines  |  "+skipped+" skipped\n"+
-            errors+" errors, "+warnings+" warnings, "+(findings-errors-warnings)+" notes"+(ignored>0?", "+ignored+" ignored on request":"")+". No source executed.\n"+
+        return "DoAI  |  "+Finding.quantity(files,"file")+" checked  |  "+Finding.quantity(lines,"line")+"  |  "+skipped+" skipped\n"+
+            Finding.summary(errors,warnings,findings-errors-warnings)+(ignored>0?", "+ignored+" ignored on request":"")+". No source executed.\n"+
             "  Lines    Local  Source\n"+log;
     }
 }

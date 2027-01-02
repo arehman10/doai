@@ -11,7 +11,7 @@ import static java.util.concurrent.TimeUnit.*;
 
 /** One warm worker per Stata session. Command input is a private pipe from the Java plugin. */
 public final class Main {
-    static final String VERSION="1.2.0";
+    static final String VERSION="1.2.1";
     static final ExecutorService IO=Background.IO;
     static final class Request {
         final String action,provider,version;
@@ -78,14 +78,13 @@ public final class Main {
         }
         /** A short title alone can lose the condition under which an edit is appropriate. */
         private static final Set<String> CONTEXT=Set.of("REPEAT","STORAGE","MISS","CHAIN","OVERWRITE","FALLBACK",
-            "IMPORTTYPE","REGEXCAP","PRESERVE","ORDER","VCE","DATEUNIT","SEED","OVERLAP","SCALE","CODEORDER",
+            "IMPORTTYPE","REGEXCAP","REGEXVER","REGEXREP","PRESERVE","ORDER","VCE","DATEUNIT","SEED","OVERLAP","SCALE","CODEORDER",
             "DELIM","LANG","LIMIT","UNKNOWN","IGNORE","BARE");
         void result(Document d,List<Finding> findings,int ignored,boolean running,long elapsed)throws IOException{
             int errors=0,warnings=0;
             for(Finding f:findings){if(f.level==Finding.Level.ERROR)errors++;if(f.level==Finding.Level.WARNING)warnings++;}
-            StringBuilder s=new StringBuilder("DoAI  |  ").append(d.name).append("  |  ").append(d.count()).append(" lines  |  ")
-                .append(errors).append(errors==1?" error, ":" errors, ").append(warnings).append(warnings==1?" warning, ":" warnings, ")
-                .append(findings.size()-errors-warnings).append(findings.size()-errors-warnings==1?" note":" notes")
+            StringBuilder s=new StringBuilder("DoAI  |  ").append(d.name).append("  |  ").append(Finding.quantity(d.count(),"line")).append("  |  ")
+                .append(Finding.summary(errors,warnings,findings.size()-errors-warnings))
                 .append(ignored>0?", "+ignored+" ignored\n":"\n");
             if(findings.isEmpty())s.append("No issues found by local checks. The code was not run.\n");
             for(int i=0;i<Math.min(150,findings.size());i++){

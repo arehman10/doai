@@ -12,9 +12,11 @@ Paste this line into Stata’s **Command** window and press Enter. It works from
 net install doai, from("https://raw.githubusercontent.com/arehman10/doai/main/")
 ```
 
-Type `which doai` to check the installation. Stata should show the location of `doai.ado` and version **1.2.0**.
+Type `which doai` to check the installation. Stata should show the location of `doai.ado` and version **1.2.1**.
 
 You need Stata 17 or later with Java 11 or later. Type `java query` to check your Java version.
+
+**Already installed from the address above?** Save your work and run `doai stop` if the panel is open. Check for an update with `ado update doai`, then run `ado update doai, update`. Restart Stata and check `which doai` again.
 
 ## Watch DoAI in action
 
@@ -66,6 +68,6 @@ Select the lines you want reviewed before you type the command. If you select no
 
 To ask a question about your code, type `doai agent`.
 
-[What’s new in 1.2.0](https://github.com/arehman10/doai/releases/tag/v1.2.0) · [More examples](https://github.com/arehman10/doai/blob/v1.2.0/README.md#where-additional-checks-matter) · [AI and privacy](https://github.com/arehman10/doai/blob/v1.2.0/README.md#compatibility-and-privacy) · [Build instructions](https://github.com/arehman10/doai/blob/v1.2.0/README.md#build-and-test-the-source)
+[What’s new in 1.2.1](https://github.com/arehman10/doai/releases/tag/v1.2.1) · [More examples](https://github.com/arehman10/doai/blob/v1.2.0/README.md#where-additional-checks-matter) · [AI and privacy](https://github.com/arehman10/doai/blob/v1.2.0/README.md#compatibility-and-privacy) · [Build instructions](https://github.com/arehman10/doai/blob/v1.2.0/README.md#build-and-test-the-source)
 
 **[Attique Ur Rehman](https://sites.google.com/view/attique-ur-rehman)** · Economist, The World Bank, Development Economics (DEC), Enterprise Surveys · [Email](mailto:attique@worldbank.org)

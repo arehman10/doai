@@ -1,6 +1,7 @@
 package doai;
 
 import doai.Expression.Kind;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Set;
 import java.util.function.ToIntBiFunction;
@@ -412,6 +413,55 @@ final class StorageCreation {
         return true;
     }
 
+    private static final int FLOAT_ROUNDS=Range.OPEN+1,FLOAT_COLLIDES=Range.OPEN+2;
+    private static boolean wideInteger(double x){
+        return Math.abs(x)>=0x1p24&&Math.abs(x)<=0x1p53&&x==Math.rint(x);
+    }
+    /** Values has computed the current rows, before rounded() overwrites them.
+     * Require complete columns in this order. Retain only the kind of loss. */
+    static int floatWrite(List<Checks.Item> items,int at,Table d,double[] rows,ToIntBiFunction<Integer,String> evidence){
+        if(rows.length==0||rows.length>10000)return Range.OPEN;
+        boolean changed=false;
+        for(double x:rows)if(wideInteger(x)&&x!=(float)x){changed=true;break;}
+        if(!changed)return Range.OPEN;
+        Guards.Assignment a=items.get(at).syntax().note.assign();
+        if(a==null||a.some()||!a.sign.equals("=")||!a.type.equals("float")
+            ||!cellArithmetic(a.result(),0)||a.names().size()>16)return Range.OPEN;
+        for(String field:a.names()){
+            if(field.equals("_n")||field.equals("_N"))continue;
+            double[] data=d.cells(field);
+            if(data==null)return Range.OPEN;
+            String kind=destination(items,at,field,false,evidence,true);
+            if(kind.equals("double"))continue;
+            if(!kind.equals("long"))return Range.OPEN;
+            for(double x:data)if(outside(x,kind))return Range.OPEN;
+        }
+        // Include the exact boundary too. An adjacent integer may round
+        // onto it. Repetition of the same original value is not a collision.
+        HashMap<Float,Double> first=new HashMap<>();
+        for(double x:rows)if(wideInteger(x)){
+            Double prior=first.putIfAbsent((float)x,x);
+            if(prior!=null&&prior!=x)return FLOAT_COLLIDES;
+        }
+        return FLOAT_ROUNDS;
+    }
+    private static String floatAdvice(Checks c,Checks.Item item,Guards.Assignment a){
+        if(item.inProgram||item.key.length()>512||c.hasSkippedCommand()||!cellArithmetic(a.result(),0))return null;
+        if(numeric(a.result())){
+            double x=a.result().value();
+            if(!wideInteger(x)||x==(float)x)return null;
+        }
+        int loss=c.unknown("float integer loss");
+        if(loss!=FLOAT_ROUNDS&&loss!=FLOAT_COLLIDES)return null;
+        String source=a.result().kind==Kind.NAME?a.result().text:"the original calculation";
+        String problem=loss==FLOAT_COLLIDES
+            ?"Two distinct integers from "+source+" become the same float in "+a.target+"."
+            :"Storing "+a.target+" as float rounds an integer from "+source+".";
+        return problem+" A float represents every integer from -16777216 through 16777216 exactly. Beyond that range it skips some integers."
+            +" Generate "+a.target+" as double from "+source+". A later recast cannot recover the lost digits."
+            +" Before merging on this field, compare values row by row and check that distinct keys stay distinct.";
+    }
+
     static void inspect(Checks c,Checks.Item item,Checks.Parsed p,Document doc){
         if(p.frameAt>=0||Checks.captured(p.head)&&!p.command.equals("generate"))return;
         if(p.macro){
@@ -451,13 +501,13 @@ final class StorageCreation {
         }
         if(a.some()||!p.head.isEmpty())return;
         double x=number(a.result());
-        if(!Double.isFinite(x))return;
         String detail;
         if(a.type.equals("float")){
-            detail=precision(c,a.target,x,doc);
+            detail=Double.isFinite(x)?precision(c,a.target,x,doc):null;
+            if(detail==null)detail=floatAdvice(c,item,a);
             if(detail==null)return;
         }else{
-            if(x!=Math.rint(x)||Math.abs(x)>0x1p53||!outside(x,a.type))return;
+            if(!Double.isFinite(x)||x!=Math.rint(x)||Math.abs(x)>0x1p53||!outside(x,a.type))return;
             detail=bounds(a.type)+" Assigning "+a.result().text+" to "+a.target+" stores a missing value. Generate "+a.target+" as double to keep the number.";
         }
         int pos=item.pos+p.skip+a.start;
@@ -587,7 +637,7 @@ final class StorageCreation {
                 boolean localByte=p.macro&&p.command.equals("generate")
                     &&evidence.applyAsInt(i,"ratio target "+name)>Range.OPEN;
                 if(p.macro&&!localByte)return "";
-                if(PASS.contains(p.command))continue;
+                if(PASS.contains(p.command)||includeReal&&p.command.equals("isid"))continue;
                 if(p.command.equals("rename")){
                     Matcher m=RENAME.matcher(p.body);
                     if(!m.matches()||name.equals(m.group(1)))return "";

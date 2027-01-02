@@ -16,6 +16,10 @@ final class Finding {
     Finding move(int n,int offset){return new Finding(line+n,start+offset,end+offset,level,code,title,detail,fix);}
     static final Comparator<Finding> ORDER=Comparator.comparingInt((Finding f)->f.line).thenComparing(f->f.level).thenComparingInt(f->f.start);
     @Override public String toString(){return line+" "+code+" "+title;}
+    static String quantity(long count,String noun){return count+" "+noun+(count==1?"":"s");}
+    static String summary(long errors,long warnings,long notes){
+        return quantity(errors,"error")+", "+quantity(warnings,"warning")+", "+quantity(notes,"note");
+    }
     static int nextLine(List<Finding> all,int line,boolean back){
         if(all.isEmpty())return 0;
         if(back){for(int i=all.size()-1;i>=0;i--)if(all.get(i).line<line)return all.get(i).line;return all.get(all.size()-1).line;}

@@ -135,7 +135,10 @@ final class Logic {
         Expression x=e.parts.get(less?0:1),limit=e.parts.get(less?1:0);
         // drop if income < 0 only removes codes such as -9.
         if(x.kind!=Expression.Kind.NAME||!limit.fixed()||limit.value()<=0)return;
-        String v=x.text;if(v.length()>64||special.contains(v)||guards.likely.test(v)||outer(v,s)||!check.origin.raw(v)||asked(v))return;
+        String v=x.text;if(v.length()>64||special.contains(v)||guards.likely.test(v)||outer(v,s))return;
+        // An inline input marks its columns as written. Their actual missing
+        // values carry the same risk as a gap in a field read from disk.
+        if((!check.origin.raw(v)&&check.unknown("entered gap "+v)>Range.VOID)||asked(v))return;
         if(check.unknown(v)<=Range.RARE||check.unused(v))return;String test=s.substring(e.from,e.to);
         check.warn(pos+e.from,pos+e.to,"MISS","Missing values stay in the data",
             "Stata treats a missing value as larger than any number, so this line keeps observations where "+v+" is missing. If they should go too, name them in the condition."+(further(pos+e.from,pos+e.to)?behindIt("| missing("+v+")"):"")+guards.history(v),test+" | missing("+v+")");

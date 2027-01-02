@@ -1,5 +1,5 @@
 {smcl}
-{* version 1.2.0   31dec2026}{...}
+{* version 1.2.1   02jan2027}{...}
 {viewerjumpto "Quick start" "doai##start"}{...}
 {viewerjumpto "Worked examples" "doai##examples"}{...}
 {viewerjumpto "Repeated and unknown commands" "doai##commands"}{...}
@@ -504,6 +504,12 @@ they should go too, these lines say so.{p_end}
 {p 8 8 2}{cmd:bysort id (year): gen change = wage - wage[_n-1]}{p_end}
 {p 8 8 2}{cmd:drop if age < 18 | missing(age)}{p_end}
 
+{pstd}
+For a cohort restricted to recorded ages, the equivalent selection is
+{cmd:keep if age >= 18 & !missing(age)}. Without the missing-value
+check, either direction keeps both {cmd:.} and {cmd:.a} through
+{cmd:.z}. Compare the retained IDs with your eligibility rule.{p_end}
+
 {marker install}{...}
 {title:Install the local package offline}
 
@@ -747,11 +753,23 @@ Dropping both {cmd:.} and {cmd:.a} still leaves {cmd:.b} through
 {cmd:.z}. Keep an original copy if the reasons matter.{p_end}
 
 {pstd}
-Keep each condition tied to its purpose. In
-{cmd:(score > 5 & !missing(score)) | waiver == 1}, a waiver
-still qualifies someone whose score is unknown. If the score is
-unknown and there is no waiver, decide whether the flag should
-be zero or missing. The choice affects a mean or a count.{p_end}
+{bf:What counts as a yes?} Suppose a recorded score above five or
+a confirmed waiver qualifies someone. In a 0/1 field, use
+{cmd:waiver == 1} for confirmation. Stata treats {cmd:waiver} alone
+as true even when it is missing. To leave the answer unknown when
+the score is missing and there is no confirmed waiver, use{p_end}
+
+{p 8 12 2}{cmd:generate byte eligible = score > 5 | waiver == 1 ///}{p_end}
+{p 12 12 2}{cmd:if waiver == 1 | !missing(score)}{p_end}
+{p 8 8 2}{cmd:count if eligible == 1}{p_end}
+
+{pstd}
+Run the two lines joined by {cmd:///} together in a do-file. A
+confirmed waiver still qualifies someone with a missing score.
+For a policy that counts other unknown scores as zero, use
+{cmd:(score > 5 & !missing(score)) | waiver == 1} as the whole
+expression, without an {cmd:if} qualifier. Those zeros enter the
+denominator of the mean. Missing flags do not.{p_end}
 
 {pstd}
 A stored missing result can hide a valid calculation. A byte holds
@@ -817,14 +835,30 @@ cleanup erases them.{p_end}
 
 {pstd}
 {cmd:destring qty, generate(amount)} keeps {cmd:qty} as a string.
-Check conversion before comparing {cmd:amount} with a number.
+Check that the conversion succeeded, then use {cmd:amount} in both
+the comparison and its missing-value check. Adding
+{cmd:if !missing(qty)} cannot make {cmd:qty > 10} numeric.
 Keep identifiers with meaningful leading zeros as strings.{p_end}
+
+{pstd}
+{bf:Check the copy before a merge.} A {cmd:float} stores every
+integer from -16777216 through 16777216 exactly. The next integer,
+16777217, rounds to 16777216. When copying large numeric identifiers
+from a {cmd:double}, use {cmd:generate double new_id = old_id}.
+Check {cmd:assert new_id == old_id}. If the original was a unique
+key, check {cmd:isid new_id} too. Recasting an already rounded copy
+cannot restore digits.{p_end}
 
 {pstd}
 {bf:Program state.} Under {cmd:#delimit ;} or {cmd:#d ;}, put the
 terminating semicolon before any {cmd://} comment. A semicolon in
-quotes or in the comment does not end the command.
-{cmd:#d cr} restores newline delimiters.
+quotes or in the comment does not end the command. If the next
+line starts with {cmd:drop}, Stata can read that word as part of a
+variable list. Check the surviving names, even if Stata reports
+success. For an intentional multiline list, use one terminator at
+the end of the list. {cmd:#d cr} restores newline delimiters.{p_end}
+
+{pstd}
 {cmd:restore, preserve} and {cmd:restore, pres} retain the saved
 copy. Another {cmd:preserve} can fail with {cmd:r(621)}. Use plain
 {cmd:restore} if you want to restore the data and release the copy.{p_end}
@@ -849,10 +883,16 @@ the lowest ID should decide ties and the key is unique.
 Verify that assumption with {cmd:isid group score id}.{p_end}
 
 {pstd}
-A {cmd:version} directive can change the matches from
-{cmd:regexm()}. Check which observations match and what each
-capture contains. In particular, the version 17 byte engine
-does not support noncapturing groups. Changing a group can
+Under {cmd:version 17}, {cmd:regexm()} and {cmd:regexr()} treat
+a repetition count in braces as literal text. Check the entire
+pattern. For two uppercase ASCII letters followed by two digits,
+write {cmd:^[A-Z][A-Z][0-9][0-9]$}. Expanding only the digits can
+still leave the intended rows unmatched. Compare matched IDs before
+changing the compatibility version for a whole do-file.{p_end}
+
+{pstd}
+The version 17 byte engine also lacks support for noncapturing
+groups. Changing a group can
 change the numbers of later captures. A saved match indicator
 does not store each row's captures. Match the current row as
 you extract its group and verify the results by identifier.{p_end}

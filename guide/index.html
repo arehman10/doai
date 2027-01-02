@@ -11,7 +11,7 @@ button{font:600 14px "Segoe UI",system-ui,sans-serif;cursor:pointer;color:var(--
 <body><header><div class="head wrap"><div class="title"><span class="mark">&gt;_</span> DoAI for Stata</div>
 <nav><a href="#install">Install</a><a href="#example">Practice</a><a href="#command-names">Command names</a><a href="#scan">Check a folder</a><a href="#agent">Coding agent</a><a href="#history">History</a><a href="doai-help.pdf">Full help</a></nav></div></header>
 <main class="wrap">
-<div class="intro"><div class="tag">Version 1.2.0</div><h1>Catch mistakes while you write Stata code</h1>
+<div class="intro"><div class="tag">Version 1.2.1</div><h1>Catch mistakes while you write Stata code</h1>
 <p>Read warnings next to the line, preview the next command or check a folder of scripts in one pass. The local tools need only Stata and its bundled Java runtime.</p></div>
 <section id="install"><div class="tools"><h2>Start in the Command window</h2><button data-copy="installText">Copy install command</button></div>
 <pre id="installText">net install doai, from("`c(pwd)'")</pre>
@@ -47,6 +47,12 @@ count if expensive == 1</pre>
 generate byte high = pct &gt;= 50 if !missing(pct)
 count if high == 1</pre>
 <p>Check the measured IDs, numerator and denominator. With a positive base, compare the result against the test <code>delta &gt;= base / 2</code> on the same measured inputs. Check the scale of any fallback separately.</p></section>
+<section id="eligibility"><h2>Who qualifies when a score is missing?</h2>
+<p>A score above five or a confirmed waiver qualifies someone. The waiver is coded 0 or 1. Using <code>waiver</code> alone treats even a missing waiver as true.</p>
+<pre>generate byte eligible = score &gt; 5 | waiver == 1 ///
+    if waiver == 1 | !missing(score)
+count if eligible == 1</pre>
+<p>The second line keeps a confirmed waiver in the count even when the score is unknown. With neither a score nor a confirmed waiver, the flag stays missing. Check the selected IDs and the denominator before reporting a percentage.</p></section>
 <section id="command-names"><div class="tools"><h2>Did I type that command twice?</h2><button data-copy="commandText">Copy test lines</button></div>
 <p>Paste these lines into a blank do-file and look at <b>Checks</b>. Leave the code in the editor. The lines contain deliberate mistakes.</p>
 <pre id="commandText">br br
@@ -97,6 +103,7 @@ doai scan using "dofiles", manifest("checksums.csv") root(".")</pre>
 <tr><td><code>doai library</code> &nbsp; <code>doai refresh</code></td><td>Search commands or refresh the index. The panel rechecks installed help about every five minutes. The public catalogue checks Zenodo when its local cache is stale, without sending your source. Custom commands can still be missing.</td></tr>
 <tr><td><code>doai stop</code></td><td>Close panels. DoAI preserves an unsaved draft until you save or close it.</td></tr></tbody></table></section>
 <section id="history"><h2>Version history</h2>
+<div class="history"><b>2 January 2027 · 1.2.1</b>DoAI now checks for string comparisons after conversion, missing overrides, older regex syntax, semicolons hidden in comments, unknown ages retained by a filter and integer precision lost in float copies. Use <code>help doai##checks</code> for worked examples.</div>
 <div class="history"><b>31 December 2026 · 1.2.0</b>Checks follow more missing codes, stored calculations and project helpers. Results includes conditions for sensitive edits. Review the selected variables and observations after every change.</div>
 <div class="history"><b>25 December 2026 · 1.2.0</b>DoAI was tested on two published replication packages, and this version fixes what the tests showed. A command that another do-file of the project defines is no longer called unknown. A missing-value warning follows more of the code around it, including loops, conditional blocks, several variables that are missing together and a later line that repairs the value. New checks mark code that runs and may not do what it seems to, such as a <code>bysort</code> without a fixed order, a <code>replace x = x</code>, equal <code>if</code> and <code>else</code> blocks, a value label stored as a description and a condition that is never true. Labels follow an edit sooner and no longer stay on a newly opened do-file. AI replies know which commands the project defines, and their notes wait behind a button. See <code>h doai##silent</code>.</div>
 <div class="history"><b>25 December 2026 · 1.1.0</b>Choose how much effort the coding agent spends, from low to extra high. DoAI waits longer for a reply at a higher effort. See <code>h doai##effort</code>.</div>
