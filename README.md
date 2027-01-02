@@ -1,6 +1,8 @@
 # DoAI for Stata
 
-DoAI checks your do-file as you type. It points to likely mistakes and explains how to fix them **without running your code**. You don’t need an AI account.
+DoAI checks your do-file as you type. It points to likely mistakes and explains how to fix them **without running your code**.
+
+These checks run on your computer without an AI account. For an [optional AI review](#ask-for-an-ai-review), you need **Codex** signed in with your ChatGPT account or **Claude Code** signed in with your Claude account.
 
 ## Install DoAI
 
@@ -51,7 +53,18 @@ Replace `analysis.do` or `dofiles` with your own file or folder path. If a sugge
 
 **No panel in Stata?** Type `doai, portable` and paste your code into the separate editor. Use `doai check, portable` to check that draft. The panel inside Stata requires 64-bit Windows, Java 21 or later and an English Do-file Editor. Mac and Linux support is in preview.
 
-**Want an AI review?** If you’re signed in to the Codex or Claude Code command-line tool, type `doai agent`. Check the text and remove confidential information before sending it. Regular checks keep your code on your computer.
+## Ask for an AI review
+
+Install and sign in to one of these tools on the computer where you run Stata.
+
+| Account | What you need | What to type in Stata |
+| --- | --- | --- |
+| ChatGPT | Your ChatGPT desktop app may already include **Codex**. | `doai review, provider(codex)` |
+| Claude | You may need to install **Claude Code** separately even if you have Claude Desktop. | `doai review, provider(claude)` |
+
+Select the lines you want reviewed before you type the command. If you select nothing, the preview includes the whole do-file. Check the preview for confidential information before you click **Send**.
+
+To ask a question about your code, type `doai agent`.
 
 [What’s new in 1.2.0](https://github.com/arehman10/doai/releases/tag/v1.2.0) · [More examples](https://github.com/arehman10/doai/blob/v1.2.0/README.md#where-additional-checks-matter) · [AI and privacy](https://github.com/arehman10/doai/blob/v1.2.0/README.md#compatibility-and-privacy) · [Build instructions](https://github.com/arehman10/doai/blob/v1.2.0/README.md#build-and-test-the-source)
 
