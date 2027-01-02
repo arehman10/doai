@@ -290,6 +290,7 @@ public final class Tests {
         Map<String,Group> all=new LinkedHashMap<>();
         all.put("placement",Tests::placement);all.put("core",Tests::core);all.put("logic",()->logic(root));
         all.put("commands",()->CommandTests.run(root));all.put("tutorial",Tests::tutorial);all.put("batch",()->batch(root));
+        all.put("panel",PanelLayoutTests::run);
         all.put("project",()->ProjectTests.run(root));all.put("agent",()->AgentTests.run(root));
         all.put("reply",ReplyTests::run);all.put("release",()->ReleaseTests.run(root));
         all.put("types",TypePatternTests::run);all.put("delimiters",DelimiterTests::run);

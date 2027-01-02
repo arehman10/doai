@@ -8,6 +8,7 @@ import static doai.WinApi.*;
 
 /** Place only our own Swing windows in a verified view. Never reparent Stata or modify its source. */
 final class Dock {
+    static final int MIN_WIDTH=455;
     static final int SHOW=0x40,FRAME=0x20,KEEP=4,ASYNC=0x4000;
     final Windows w;
     final JComponent body;
@@ -72,7 +73,7 @@ final class Dock {
         Layout(String kind,Rectangle code,Rectangle bar){this.kind=kind;this.code=code;this.bar=bar;}
     }
     static Layout layout(int width,int height,double scale,String mode){
-        if(mode.equals("float")||width<455*scale||height<260*scale)return null;
+        if(mode.equals("float")||width<MIN_WIDTH*scale||height<260*scale)return null;
         int size;
         if(mode.equals("strip"))size=(int)Math.ceil(41*scale);
         else if((mode.equals("side")||mode.equals("auto")&&width>=895*scale)&&width>=646*scale&&height>=390*scale){

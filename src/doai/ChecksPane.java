@@ -22,11 +22,11 @@ final class ChecksPane extends JPanel {
     final JTextArea replacement=preview();
     final JButton pause,layout,compact,insert,copy,go,back,forward,agentButton;
     final JPanel change=box(3),suggest=box(5),outer=box(0),centre=box(0),details=box(5),nav=box(0),top=box(2);
-    final JList<Finding> list=new JList<>();
+    final JList<Finding> list=new Findings();
     final JScrollPane issues=scroll(list);
     final JTextArea why=text("",false,false);
     final Advice advice=new Advice(why,change);
-    final JScrollPane explanation=scroll(advice);
+    final JScrollPane explanation=advice.scrollPane();
     final JSplitPane split=new JSplitPane(JSplitPane.VERTICAL_SPLIT);
     final CardLayout cards=new CardLayout();
     final JPanel area=panel(cards,PAPER);
@@ -78,8 +78,28 @@ final class ChecksPane extends JPanel {
             return getParent()!=null&&getPreferredSize().height<=getParent().getHeight();
         }
         @Override public Dimension getPreferredScrollableViewportSize(){return getPreferredSize();}
-        @Override public int getScrollableUnitIncrement(Rectangle r,int axis,int direction){return 18;}
-        @Override public int getScrollableBlockIncrement(Rectangle r,int axis,int direction){return Math.max(18,r.height-18);}
+        JScrollPane scrollPane(){
+            // Use this view's line and page increments. A fixed pixel step can skip
+            // a wrapped line when only two lines fit.
+            JScrollPane pane=new JScrollPane(this);
+            pane.setBorder(null);pane.getViewport().setBackground(PAPER);
+            return pane;
+        }
+        private int lineHeight(){return why.getFontMetrics(why.getFont()).getHeight();}
+        @Override public int getScrollableUnitIncrement(Rectangle r,int axis,int direction){return lineHeight();}
+        @Override public int getScrollableBlockIncrement(Rectangle r,int axis,int direction){
+            int line=lineHeight();return line*Math.max(1,r.height/line-1);
+        }
+    }
+    /** Rows already shorten long titles. A vertical bar must not force a second
+     * scrollbar into the space for the selected finding. */
+    static final class Findings extends JList<Finding>{
+        private static final long serialVersionUID=1;
+        Findings(){
+            setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+            setFixedCellHeight(44);setFixedCellWidth(170);setCellRenderer(new Renderer());
+        }
+        @Override public boolean getScrollableTracksViewportWidth(){return true;}
     }
     private static final class Rows extends AbstractListModel<Finding>{
         private static final long serialVersionUID=1;
@@ -107,8 +127,6 @@ final class ChecksPane extends JPanel {
         nav.setBorder(new CompoundBorder(line(),inset(1,5)));
         nav.add(row(2,tally,back,forward),BorderLayout.WEST);nav.add(row(2,agentButton,library),BorderLayout.EAST);
         JPanel head=box(0);head.add(nav,BorderLayout.NORTH);head.add(document,BorderLayout.SOUTH);outer.add(head,BorderLayout.NORTH);
-        list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);list.setFixedCellHeight(44);list.setFixedCellWidth(170);
-        list.setCellRenderer(new Renderer());
         list.addListSelectionListener(e->{if(!updating&&!e.getValueIsAdjusting())select();});
         list.addMouseListener(new MouseAdapter(){
             @Override public void mouseClicked(MouseEvent e){
@@ -139,7 +157,9 @@ final class ChecksPane extends JPanel {
         };
         replacement.addComponentListener(fit);details.addComponentListener(fit);
         explanation.getViewport().addComponentListener(fit);change.addComponentListener(fit);
-        change.add(replacement,BorderLayout.CENTER);change.add(copy,BorderLayout.EAST);
+        // Keep Copy at the end of the preview, even when the preview itself scrolls.
+        JPanel action=box(0);action.setOpaque(false);action.add(copy,BorderLayout.SOUTH);
+        change.add(replacement,BorderLayout.CENTER);change.add(action,BorderLayout.EAST);
         details.setBorder(inset(7,10));details.setMinimumSize(new Dimension(152,90));change.setVisible(false);
         split.setBorder(null);split.setDividerSize(3);split.setBackground(BORDER);split.setContinuousLayout(true);
         split.setLeftComponent(issues);split.setRightComponent(details);split.setResizeWeight(.45);
@@ -188,13 +208,9 @@ final class ChecksPane extends JPanel {
     }
     void fitReplacement(){
         if(replacement.getWidth()<=12||fix.isEmpty())return;
-        int most=Math.max(1,Math.min(4,details.getHeight()/55));
-        // A scrolling explanation keeps its full height before the proposal.
-        int two=2*replacement.getFontMetrics(mono(11)).getHeight()+4;
-        int extent=explanation.getViewport().getExtentSize().height;
-        if(most==1&&extent>=two&&(explanation.getVerticalScrollBar().isVisible()
-            ||why.getPreferredSize().height+5+two<=extent))most=2;
-        int height=previewHeight(replacement,fix.replace('\n',' '),most,copy.getPreferredSize().height);
+        // The entire proposal scrolls with the advice, so a short panel can show
+        // the same four preview lines as a tall one.
+        int height=previewHeight(replacement,fix.replace('\n',' '),4,copy.getPreferredSize().height);
         if(!replacement.isPreferredSizeSet()||replacement.getPreferredSize().height!=height){
             replacement.setPreferredSize(new Dimension(10,height));change.revalidate();
         }
@@ -210,7 +226,10 @@ final class ChecksPane extends JPanel {
         }catch(javax.swing.text.BadLocationException ignored){}
         return height;
     }
-    /** Puts the text in, and gives the height that it needs. A smaller letter comes before a second line. What does not fit in the lines there may be ends with …, and the tooltip has all of it. */
+    private static String tooltip(String text){
+        return "<html><div width=420>"+text.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;")+"</div></html>";
+    }
+    /** Fit the preview, marking any truncation and keeping the full text in a tooltip. */
     static int fitted(JTextArea t,String text,int width,int most,int least){
         int room=Math.max(1,width-12),size=13;
         while(size>11&&t.getFontMetrics(mono(size)).stringWidth(text)>room)size--;
@@ -221,7 +240,7 @@ final class ChecksPane extends JPanel {
             while(fits+1<over){int n=(fits+over)/2;if(lines(t,text.substring(0,n).strip()+" …",room)<=most)fits=n;else over=n;}
             lines=Math.min(most,lines(t,text.substring(0,fits).strip()+" …",room));
         }
-        t.setToolTipText(!cut?null:"<html><div width=420>"+text.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;")+"</div></html>");
+        t.setToolTipText(cut?tooltip(text):null);
         int height=lines*t.getFontMetrics(t.getFont()).getHeight(),edge=Math.max(2,(least-height)/2);
         if(t.getInsets().top!=edge)t.setBorder(inset(edge,6));
         return height+2*edge;
@@ -231,10 +250,16 @@ final class ChecksPane extends JPanel {
         javax.swing.text.View v=t.getUI().getRootView(t);v.setSize(room,Short.MAX_VALUE);
         return Math.max(1,Math.round(v.getPreferredSpan(javax.swing.text.View.Y_AXIS)/t.getFontMetrics(t.getFont()).getHeight()));
     }
+    static boolean columns(int width,int height){
+        // A short bottom dock cannot stack even one row above the explanation.
+        return width>=514||(width>=Dock.MIN_WIDTH&&height<350);
+    }
     void arrange(){
         int width=getWidth(),height=getHeight();
         if(width<=1||height<=1)return;
-        boolean sideBySide=width>=514;
+        boolean sideBySide=columns(width,height);
+        int pad=height<250?2:7;
+        if(details.getInsets().top!=pad)details.setBorder(inset(pad,10));
         if(!initialized||sideBySide!=wide){
             initialized=true;wide=sideBySide;
             split.setOrientation(wide?JSplitPane.HORIZONTAL_SPLIT:JSplitPane.VERTICAL_SPLIT);divider=-1;
@@ -407,12 +432,18 @@ final class ChecksPane extends JPanel {
     private static final class Renderer extends JPanel implements ListCellRenderer<Finding>{
         private static final long serialVersionUID=1;
         final JLabel title=label("",13,INK,true),meta=label("",11,SLATE,false);
+        final Font normal=title.getFont(),small=font(12,true);
         Renderer(){super(new GridLayout(2,1));add(meta);add(title);}
         @Override public Component getListCellRendererComponent(JList<? extends Finding> list,Finding f,int n,boolean selected,boolean focus){
             Color accent=color(f.level);setBackground(selected?tint(f.level):PAPER);
-            setBorder(new CompoundBorder(new MatteBorder(0,3,1,0,selected?accent:BORDER),inset(2,9)));
+            boolean narrow=list.getWidth()<210;
+            title.setFont(narrow?small:normal);
+            setBorder(new CompoundBorder(new MatteBorder(0,3,1,0,selected?accent:BORDER),inset(2,narrow?5:9)));
             meta.setText("Line "+f.line+"     "+f.level.label()+"   ·   "+(f.code.equals("AI")?"Agent":f.code));
-            meta.setForeground(accent);title.setText(f.title);return this;
+            meta.setForeground(accent);title.setText(f.title);
+            Insets edge=getInsets();
+            setToolTipText(title.getPreferredSize().width+edge.left+edge.right>list.getWidth()?tooltip(f.title):null);
+            return this;
         }
     }
 }

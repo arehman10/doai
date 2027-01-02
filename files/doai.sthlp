@@ -1,5 +1,5 @@
 {smcl}
-{* version 1.2.1   02jan2027}{...}
+{* version 1.2.2   02jan2027}{...}
 {viewerjumpto "Quick start" "doai##start"}{...}
 {viewerjumpto "Worked examples" "doai##examples"}{...}
 {viewerjumpto "Repeated and unknown commands" "doai##commands"}{...}
@@ -707,9 +707,9 @@ a review earlier.{p_end}
 Red underlines flag likely errors. Amber marks warnings.
 Short labels appear where the line has room. The panel lists
 findings even when labels do not fit. Double-click a finding to jump.
-Read the explanation before choosing {bf:Copy}. In a small panel,
-scroll down through the explanation to see the proposed edit.
-Replace only the relevant code.
+In a short bottom panel, the explanation sits beside the list.
+Scroll through it to read any proposed edit before choosing
+{bf:Copy}. Replace only the relevant code.
 Marks are temporary and stay out of the saved file.{p_end}
 
 {pstd}
